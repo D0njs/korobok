@@ -2,7 +2,6 @@
 import { GOALS, summary, addTotals, newGoals, makeOrder, orderGain, starsOf, sparksOf } from './goals.js';
 import { MATCHES } from './matches.js';
 import { BOXES } from './boxes.js';
-import { packPath } from './save.js';
 
 const ALBUM = 24;
 const dayBefore = d => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() - 1); return [x.getFullYear(), String(x.getMonth() + 1).padStart(2, '0'), String(x.getDate()).padStart(2, '0')].join('-'); };
@@ -47,7 +46,7 @@ export function finish(save, run, opt, date) {
   save.sparks += out.sparks + out.bonus;
   out.canBuy = !afford && save.sparks >= before;
 
-  save.album.unshift({ box: s.box, heat: s.heat, score: s.score, stars: s.stars, date, paths: (run.photo || []).map(f => ({ c: MATCHES.find(m => m.id === f.type).color, p: packPath(f) })) });
+  save.album.unshift({ box: s.box, heat: s.heat, score: s.score, stars: s.stars, date, fig: run.photo || [] });
   save.album.length = Math.min(save.album.length, ALBUM);
   return out;
 }

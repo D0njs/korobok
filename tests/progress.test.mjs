@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { play } from './player.mjs';
 globalThis.localStorage = { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = v; }, removeItem(k) { delete this.d[k]; } };
-const { load, store, wipe, packPath, unpackPath } = await import('../src/save.js');
+const { load, store, wipe } = await import('../src/save.js');
 const { finish } = await import('../src/progress.js');
 const { GOALS, makeOrder, orderGain, summary, ORDER_KINDS } = await import('../src/goals.js');
 const { LABELS, MATCHES } = await import('../src/matches.js');
@@ -32,11 +32,6 @@ test('битое сохранение не ломает игру', () => {
     assert.equal(s.sparks, 0); assert.ok(s.matches.includes('plain')); assert.equal(s.orders.length, 3); assert.ok(s.orders.every(o => ORDER_KINDS.includes(o.kind))); assert.equal(s.settings.music, 0.7);
   }
   wipe();
-});
-
-test('путь упаковывается и возвращается', () => {
-  const p = unpackPath(packPath({ len: 2, path: [96, 132, 138, 60.5] }));
-  assert.deepEqual([...p], [96, 132, 138, 60.5]);
 });
 
 test('заказы выполнимы, разные в тройке, этикетки ссылаются на настоящие достижения', () => {

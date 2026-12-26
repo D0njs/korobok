@@ -111,7 +111,7 @@ const sound = e => { try { audio.event(audio.table || !OLD[e.type] ? e : OLD[e.t
 function photo(e) {
   if (run.photo && e.gain < run.photoGain) return;
   run.photoGain = e.gain;
-  run.photo = run.sticks.filter(s => s.state === 'ash' || s.state === 'ember').map(s => { const a = NODES[EDGES[s.e].a], b = NODES[EDGES[s.e].b]; return { type: s.type, len: 2, path: [a.x, a.y + 50, b.x, b.y + 50] }; });
+  run.photo = run.sticks.filter(s => s.state === 'ash' || s.state === 'ember').map(s => [s.type, s.e]);
 }
 
 function settle() {                                  // чирок окончен: дать полюбоваться и передать ход

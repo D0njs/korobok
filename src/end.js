@@ -1,21 +1,19 @@
-// Итог партии: снимок на длинной выдержке, счёт, награды.
+// Итог партии: снимок лучшей фигуры, счёт, награды.
 import { h, icon, board, stars, toast } from './dom.js';
 import { t, name, num } from './i18n.js';
 import { BOXES } from './boxes.js';
-import { MATCHES } from './matches.js';
 import { drawLabel } from './label.js';
 
 export function showEnd(app, run, opt, res) {
   const { s } = res, root = app.ui.root, win = run.phase === 'won';
-  const paths = (run.photo || []).map(f => ({ color: MATCHES.find(m => m.id === f.type).color, path: f.path, len: f.len }));
-  const pic = { box: s.box, title: name('boxes', s.box), sub: win ? t('savedN', { n: run.stats.saved }) : t('table', { n: run.n + 1 }), score: s.score, stars: s.stars, paths };
+  const pic = { box: s.box, title: name('boxes', s.box), sub: win ? t('savedN', { n: run.stats.saved }) : t('table', { n: run.n + 1 }), score: s.score, stars: s.stars, fig: run.photo || [] };
   const W = Math.min(innerWidth * 0.62, (innerHeight - 440) / 1.3, 300), H = W * 1.3;
   const c = board(W, H, () => {}, 'label'), g = c.getContext('2d');
   const t0 = performance.now(), slow = app.save.settings.calm ? 1 : 1500;
-  const draw = now => {                       // снимок проявляется: пути дописываются на глазах
+  const draw = now => {                       // фигура складывается на глазах
     const k = Math.min(1, (now - t0) / slow), e = 1 - (1 - k) ** 3;
     g.clearRect(0, 0, W, H);
-    drawLabel(g, 0, 0, W, H, { ...pic, paths: paths.map(p => ({ ...p, len: Math.max(2, Math.floor(p.len * e)) })) });
+    drawLabel(g, 0, 0, W, H, { ...pic, show: e });
     if (k < 1 && c.isConnected) requestAnimationFrame(draw);
   };
 

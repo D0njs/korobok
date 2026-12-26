@@ -44,20 +44,3 @@ export function store(s) {
 }
 
 export const wipe = () => localStorage.removeItem(KEY);
-
-// Пути для альбома: каждая восьмая точка, два байта на число.
-const STEP = 8;
-export function packPath(f) {
-  const n = Math.max(2, Math.ceil(f.len / STEP)), a = new Int16Array(n * 2);
-  for (let i = 0; i < n; i++) {
-    const k = Math.min(i * STEP, f.len - 1) * 2;
-    a[i * 2] = f.path[k] * 8; a[i * 2 + 1] = f.path[k + 1] * 8;
-  }
-  return btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
-}
-export function unpackPath(s) {
-  try {
-    const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)), a = new Int16Array(b.buffer, 0, b.length >> 1);
-    return Float32Array.from(a, v => v / 8);
-  } catch { return new Float32Array(4); }
-}

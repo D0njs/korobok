@@ -6,7 +6,7 @@ import { BOXES, HEATS } from './boxes.js';
 import { GOALS, daily } from './goals.js';
 import { drawLabel } from './label.js';
 import { matchIcon } from './icons.js';
-import { store, wipe, unpackPath } from './save.js';
+import { store, wipe } from './save.js';
 
 export const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
 const won = (save, box, heat) => !!((save.best[box] || {})[heat] || {}).stars;
@@ -125,7 +125,7 @@ export function createUI(app) {
       }))];
   }
 
-  const photoOpts = a => ({ box: a.box, title: name('boxes', a.box), sub: a.date, score: a.score, stars: a.stars, paths: a.paths.map(p => { const path = unpackPath(p.p); return { color: p.c, path, len: path.length / 2 }; }) });
+  const photoOpts = a => ({ box: a.box, title: name('boxes', a.box), sub: a.date, score: a.score, stars: a.stars, fig: a.fig });
   function album() {
     const w = Math.min(190, (innerWidth - 56) / 2), hh = w * 1.3;
     return [head(t('album')), save.album.length ? '' : h('p.note', { text: t('noPhotos') }),
