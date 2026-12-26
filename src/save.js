@@ -1,8 +1,8 @@
 // Сохранение на телефоне. Битые или чужие данные не ломают игру: каждое поле проверяется.
-import { emptyTotals, makeOrder } from './goals.js';
+import { emptyTotals, makeOrder, ORDER_KINDS } from './goals.js';
 import { MATCHES, LABELS } from './matches.js';
 
-const KEY = 'korobok1';
+const KEY = 'korobok2';   // 1 была другая игра, со свечой
 const fresh = () => ({
   v: 1, sparks: 0, matches: MATCHES.filter(m => !m.cost).map(m => m.id), label: LABELS[0].id,
   best: {},            // { box: { heat: { stars, score } } }
@@ -31,6 +31,7 @@ export function load() {
   try { const raw = JSON.parse(localStorage.getItem(KEY)); if (isObj(raw)) merge(s, raw); } catch { /* новая игра */ }
   s.matches = [...new Set([...fresh().matches, ...s.matches])].filter(id => MATCHES.some(m => m.id === id));
   if (!LABELS.some(l => l.id === s.label)) s.label = LABELS[0].id;
+  s.orders = s.orders.filter(o => isObj(o) && ORDER_KINDS.includes(o.kind));
   while (s.orders.length < 3) s.orders.push(makeOrder(s.nextOrder++));
   return s;
 }
