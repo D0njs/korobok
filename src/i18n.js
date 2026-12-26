@@ -91,7 +91,7 @@ const S = {
   picksN: ['Ещё выборов: {n}', 'Picks left: {n}', 'Noch {n} mal wählen', 'Elecciones: {n}'],
   pair: ['Даёт две', 'You get two', 'Du bekommst zwei', 'Recibes dos'],
   have: ['Есть {n}, дадут ещё две', 'You have {n}, get two more', 'Du hast {n}, zwei dazu', 'Tienes {n}, recibes dos'],
-  teach_lay: ['Тяни спичку на стол', 'Drag a match onto the table', 'Zieh ein Holz auf den Tisch', 'Arrastra una cerilla a la mesa'],
+  teach_lay: ['Окружи тень спичками', 'Surround the shadow with matches', 'Umzingle den Schatten mit Hölzern', 'Rodea la sombra con cerillas'],
   teach_join: ['Клади так, чтобы спички касались', 'Make the matches touch', 'Die Hölzer müssen sich berühren', 'Haz que se toquen'],
   teach_strike: ['Проведи по тёрке и поднеси огонь', 'Swipe the striker, bring the flame', 'Über die Reibe ziehen, Feuer bringen', 'Frota la lija y acerca el fuego'],
 };

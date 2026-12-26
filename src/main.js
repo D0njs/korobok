@@ -1,5 +1,5 @@
 // Сердце: время, палец, переходы между выкладкой, огнём, наградой и итогом.
-import { Run, W, H, L, NODES, EDGES } from './table.js';
+import { Run, W, H, L, NODES, EDGES, CELLS } from './table.js';
 import { createRenderer } from './draw.js';
 import { createAudio } from './audio.js';
 import { createHud } from './hud.js';
@@ -15,7 +15,7 @@ const TICK = 1000 / 60, LIFT = 52, TORCH = 12000;    // LIFT: спичка ви�
 const save = load();
 setLang(save.settings.lang);
 const stage = document.getElementById('stage'), hudRoot = document.getElementById('hud');
-const view = { mode: 'title', calm: false, drag: null, torch: null, hover: new Set(), tip: null };
+const view = { mode: 'title', calm: false, drag: null, torch: null, hover: new Set(), tip: null, guide: null };   // guide: рёбра, куда игра советует положить спичку
 let run = null, opt = null, mode = 'title', paused = false, acc = 0, last = 0, clock = 0, slow = 0, fast = false, then = null, hold = null, lock = null;
 
 let renderer;
@@ -76,9 +76,14 @@ function shake() { if (mode === 'lay' && !hold && run.shake()) { audio.ui('card'
 
 // Подсказки ведут за руку первые чирки, потом молчат.
 function teach() {
-  const s = save.seen, n = run.sticks.filter(q => q.state === 'lay').length;
-  if ((s.strike || 0) > 2) { hud.teach(null); return; }
-  hud.teach(n < 3 ? (n ? 'join' : 'lay') : 'strike');
+  const k = save.seen.strike || 0, n = run.sticks.filter(q => q.state === 'lay').length;
+  view.guide = null;
+  if (k > 2) { hud.teach(null); return; }
+  if (!k) {                                          // самый первый чирок: окружить тень у середины стола
+    const f = run.shadows.map(q => CELLS[q.cell]).sort((a, b) => Math.hypot(a.x - W / 2, a.y - H / 2) - Math.hypot(b.x - W / 2, b.y - H / 2))[0], left = f ? f.edges.filter(e => run.free(e)) : [];
+    if (left.length) { view.guide = left; hud.teach('lay'); return; }
+  }
+  hud.teach(n < 3 ? 'join' : 'strike');
 }
 
 function flush() {

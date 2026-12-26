@@ -68,6 +68,7 @@ export function createRenderer(canvas) {
       q.restore(); lg.restore();
       q.globalCompositeOperation = 'multiply'; q.drawImage(light, 0, 0, w, hh); q.globalCompositeOperation = 'source-over';
       q.save(); place(q);
+      if (run && view.guide) for (const i of view.guide) { const e = EDGES[i]; q.save(); q.translate(e.x, e.y); q.rotate(e.ang); q.globalAlpha = 0.65 + 0.35 * Math.sin(time * 5); q.fillStyle = '#ffd04f99'; q.strokeStyle = '#fff6dc'; q.lineWidth = 3; q.setLineDash([7, 5]); q.beginPath(); q.roundRect(-34, -9, 68, 18, 9); q.fill(); q.stroke(); q.restore(); }
       for (const b of bits) {
         b.t += dt; const k = b.t / b.life; if (k >= 1) continue; b.x += b.vx * dt; b.y += b.vy * dt; q.globalAlpha = Math.min(1, (1 - k) * 1.8);
         if (b.kind === 'text') { q.font = `900 ${b.size * (1 + 0.5 * Math.max(0, 1 - k * 7))}px Sofia, sans-serif`; q.textAlign = 'center'; q.lineWidth = 5; q.lineJoin = 'round'; q.strokeStyle = '#2a1e1a'; q.strokeText(b.str, b.x, b.y); q.fillStyle = b.color; q.fillText(b.str, b.x, b.y); }
