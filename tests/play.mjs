@@ -23,7 +23,6 @@ export async function open(w = 390, h = 844, port = 8140, init) {
 
 if (process.argv[1].endsWith('play.mjs')) {
   const loops = +process.argv[2] || 3, g = await open(+process.argv[3] || 390, +process.argv[4] || 844), { page, touch, shot } = g;
-  if (process.env.STUB) { await (await import('./tmp-lib.mjs')).stub(page); g.errors.length = 0; await page.reload(); await page.waitForTimeout(800); }
   for (let n = 0; n < loops; n++) {
     await page.waitForFunction(() => window.korobok.mode === 'choose' || window.korobok.run?.told, null, { timeout: 60000 });
     if (await page.evaluate(() => window.korobok.run.told)) break;
