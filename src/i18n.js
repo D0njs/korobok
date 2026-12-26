@@ -45,6 +45,8 @@ const S = {
   next: ['Дальше: {x}', 'Next: {x}', 'Weiter: {x}', 'Siguiente: {x}'],
   home: ['К коробкам', 'Boxes', 'Schachteln', 'Cajas'],
   share: ['Поделиться снимком', 'Share the photo', 'Foto teilen', 'Compartir foto'],
+  shareShort: ['Поделиться', 'Share', 'Teilen', 'Compartir'],
+  close: ['Закрыть', 'Close', 'Schließen', 'Cerrar'],
   shareText: ['«Коробок», {box}. Счёт {score}. Это мои двенадцать спичек.', 'Strike Twelve, {box}. Score {score}. These are my twelve matches.', 'Strike Twelve, {box}. {score} Punkte. Das sind meine zwölf Hölzer.', 'Strike Twelve, {box}. {score} puntos. Estas son mis doce cerillas.'],
   saved: ['Снимок сохранён', 'Photo saved', 'Foto gespeichert', 'Foto guardada'],
   buy: ['Открыть за {n}', 'Unlock for {n}', 'Für {n} freischalten', 'Desbloquear por {n}'],

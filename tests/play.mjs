@@ -21,7 +21,7 @@ export async function open(w = 390, h = 844, port = 8140, init) {
   return { page, errors, touch, shot: n => page.screenshot({ path: `shots/${n}.png` }), close: async () => { await browser.close(); server.close(); } };
 }
 
-if (process.argv[1].endsWith('play.mjs')) {
+if (process.argv[1]?.endsWith('play.mjs')) {
   const loops = +process.argv[2] || 3, g = await open(+process.argv[3] || 390, +process.argv[4] || 844), { page, touch, shot } = g;
   for (let n = 0; n < loops; n++) {
     await page.waitForFunction(() => window.korobok.mode === 'choose' || window.korobok.run?.told, null, { timeout: 60000 });

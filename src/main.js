@@ -55,7 +55,7 @@ function start(o) {
 
 function offer() {
   setMode('choose');
-  hud.choose(run); hud.dots();
+  hud.choose(run); hud.dots(); hud.update();
   hud.banner(t('loopN', { n: run.n + 1 }), run.endless ? '' : t('ofN', { n: run.loops }));
   if (run.n === run.bossAt && !run.endless) hint('boss');
   else if (run.n > 0 && run.debt.size) hint('debt');
@@ -135,10 +135,19 @@ function frame(now) {
         const res = finish(save, run, opt, today());
         store(save); audio.ui(run.phase === 'won' ? 'win' : 'lose');
         showEnd(app, run, opt, res);
+        run.foes = []; run.hazards = []; run.boss = null; run.t = 0; acc = 0;
       }
+      if (run.told) { k = 1; dance(dt); }
     }
   }
   renderer.frame(run, view, paused ? 0 : dt * k / 1000);
+}
+
+// За итогом партии все её спички снова и снова танцуют свой общий танец.
+function dance(dt) {
+  for (acc += dt; acc >= TICK; acc -= TICK) run.t = (run.t + 1) % LOOP;
+  view.alpha = acc / TICK; view.mode = 'burn';
+  for (const f of run.flames) { f.on = run.t < f.len; if (f.on) { f.x = f.path[run.t * 2]; f.y = f.path[run.t * 2 + 1]; } }
 }
 
 function pause(on) {
@@ -193,4 +202,4 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && mode === 'title') location.reload(); });
 }
-window.korobok = { get run() { return run; }, get mode() { return mode; }, save, app };   // для проверок
+window.korobok = { offer, get run() { return run; }, get mode() { return mode; }, save, app };   // для проверок

@@ -134,7 +134,7 @@ export function createUI(app) {
   function photo(a) {
     const w = Math.min(innerWidth - 48, (innerHeight - 220) / 1.3, 420), hh = w * 1.3;
     const over = h('div.over', { onclick: e => { if (e.target === over) over.remove(); } }, board(w, hh, g => drawLabel(g, 0, 0, w, hh, photoOpts(a)), 'label'),
-      h('button.block', { onclick: () => app.share(photoOpts(a)) }, icon('share', 20), t('share')), h('button.plain', { text: t('home'), onclick: () => { over.remove(); show('boxes'); } }));
+      h('button.block', { onclick: () => app.share(photoOpts(a)) }, icon('share', 20), t('share')), h('button.plain', { text: t('close'), onclick: () => over.remove() }));
     root.append(over);
   }
 

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Стенд «Коробка»</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: Sofia; src: url(../assets/font-cyr.woff2) format('woff2'); font-weight: 400 900; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: Sofia; src: url(../assets/font-lat.woff2) format('woff2'); font-weight: 400 900; }
+html, body { margin: 0; background: #0c0806; color: #f0dfba; font: 600 15px Sofia, sans-serif; }
+body.game { overflow: hidden; height: 100vh; }
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; background: #0009; }
+#bar button, #bar select { font: inherit; background: #2a1c14; color: inherit; border: 1px solid #6b4a2a; padding: 4px 8px; }
+#fps { position: fixed; right: 6px; top: 6px; color: #9f9; font: 12px monospace; }
+.sheet { display: flex; flex-wrap: wrap; gap: 14px; padding: 14px; align-items: flex-end; } .sheet figure { margin: 0; text-align: center; } canvas { display: block; }
+</style></head>
+<body>
+<script type="module">
+globalThis.process ??= { argv: [] };
+const q = new URLSearchParams(location.search), get = (k, d) => q.get(k) ?? d, num = (k, d) => +(q.get(k) ?? d);
+const shot = q.has('shot'), view0 = get('view', 'game');
+const V = '?' + (shot ? 'v=1' : Date.now());
+const { Run, LOOP, CX, CY } = await import('../src/sim.js');
+const { BOTS } = await import('./bots.mjs');
+const { MATCHES } = await import('../src/matches.js');
+const { BOXES } = await import('../src/boxes.js');
+const { FOES } = await import('../src/foes.js');
+const WORLDS6 = ['kitchen', 'attic', 'forest', 'sea', 'theatre', 'blizzard'];
+await document.fonts.load('900 20px Sofia', 'Ая'); await document.fonts.load('900 20px Sofia', 'Az');
+const T = 1 / 60, el = (t, p) => document.body.appendChild(Object.assign(document.createElement(t), p));
+
+function newRun(box, seed) { return new Run({ box: BOXES.some(b => b.id === box) ? box : BOXES[0].id, heat: num('heat', 0), seed, pool: get('pool') ? get('pool').split(',') : MATCHES.map(m => m.id), mods: {}, endless: q.has('endless') }); }
+function aim(run) { return run.live && run.live.on ? BOTS[get('bot', 'hunter')](run) : [CX, CY]; }
+function pick(run) { return get('match') && run.n === num('loop', 0) ? get('match') : run.offer[(run.n * 7 + num('seed', 3)) % run.offer.length]; }
+
+if (view0 === 'game') {
+  document.body.className = 'game';
+  const { createRenderer } = await import('../src/render.js');
+  const canvas = el('canvas', { id: 'stage' }), R = createRenderer(canvas);
+  if (get('q')) R.setQuality(get('q')); else if (shot) R.setQuality('high');
+  const box = get('box', 'kitchen'), mode = get('mode', 'burn'), loop = num('loop', 3), t = num('t', 360);
+  R.setBox(box); R.resize();
+  const view = { mode, rewind: 0, alpha: 1, calm: q.has('calm') };
+  let run = newRun(box, num('seed', 3));
+  const step = (send = true) => { const [x, y] = aim(run); run.step(x, y); if (!q.has('mortal')) { if (run.candle < num('wax', 7)) run.candle = num('wax', 7); if (run.phase === 'lost') run.phase = 'burn'; } if (send) for (const e of run.events) R.event(e); run.events.length = 0; };
+  const toLoop = n => { let g = 0; while (run.n < n && g++ < 9e4) { if (run.phase === 'choose') run.strike(pick(run)); step(false); if (run.phase === 'won') break; } };
+  const paint = (n, m, f) => { view.mode = m; for (let i = 0; i < n; i++) { if (f) f(i / Math.max(1, n - 1)); R.frame(run, view, T); } };
+  if (shot) {
+    if (mode === 'title') { run = null; paint(260, 'title'); }
+    else {
+      toLoop(mode === 'rewind' || mode === 'choose' ? loop : loop);
+      if (mode === 'choose') { if (loop > 0) paint(1, 'rewind'); paint(num('frames', 110), 'choose'); }
+      else {
+        run.strike(pick(run)); let flashed = 0;
+        for (let i = 0; i < LOOP; i++) {
+          step(); if (run.phase === 'choose' || run.phase === 'won') break; paint(1, 'burn');
+          if (mode === 'burn' && !q.has('flash') && run.t >= t) break;
+          if (q.has('flash') && run.t > 200) { if (flashed) { if (++flashed > num('flash', 1) + 3) break; } else if (run.booms.some(b => b.flash && b.age < 2)) flashed = 1; }
+        }
+        if (mode === 'rewind') { while (run.phase !== 'choose') { step(); paint(1, 'burn'); } const k = num('rewind', 0.45); paint(Math.round(51 * k), 'rewind', u => { view.rewind = u * k; }); }
+        if (mode === 'won') { run.phase = 'won'; R.event({ type: 'won', x: CX, y: CY }); paint(num('frames', 110), 'end'); }
+        if (mode === 'lost') { run.phase = 'lost'; run.candle = 0; R.event({ type: 'lost', x: CX, y: CY }); paint(num('frames', 110), 'end'); }
+      }
+    }
+    window.labInfo = run ? `петля ${run.n + 1}, t=${run.t}, теней ${run.foes.length}, огней ${run.flames.filter(f => f.on).length}, бед ${run.hazards.map(h => h.kind)}, босс ${run.boss ? run.boss.kind : 'нет'}` : 'заставка';
+    requestAnimationFrame(() => requestAnimationFrame(() => { window.labReady = true; }));
+  } else {
+    const { createAudio } = await import('../src/audio.js'); const audio = createAudio();
+    const bar = el('div', { id: 'bar' }), fps = el('div', { id: 'fps' });
+    const btn = (n, f) => bar.append(Object.assign(document.createElement('button'), { textContent: n, onclick: f }));
+    let auto = true, phase = 'title', clock = 0, last = 0, acc = 0, avg = 16;
+    const go = p => { phase = p; clock = 0; view.mode = p; audio.mode(p); };
+    for (const b of WORLDS6) btn(b, () => { R.setBox(b); run = newRun(b, Math.random() * 1e9); go('choose'); });
+    btn('заставка', () => { run = null; go('title'); }); btn('+1 петля', () => { if (!run) run = newRun(box, 3); toLoop(run.n + 1); go('choose'); }); btn('к боссу', () => { if (!run) run = newRun(box, 3); toLoop(8); go('choose'); });
+    btn('победа', () => { if (run) { run.phase = 'won'; R.event({ type: 'won' }); audio.event({ type: 'won' }); go('end'); } }); btn('поражение', () => { if (run) { run.phase = 'lost'; run.candle = 0; R.event({ type: 'lost' }); audio.event({ type: 'lost' }); go('end'); } });
+    btn('рукой', e => { auto = !auto; e.target.textContent = auto ? 'рукой' : 'ботом'; }); for (const k of ['auto', 'low', 'high']) btn(k, () => R.setQuality(k));
+    let hand = [CX, CY - 60]; addEventListener('pointermove', e => { hand = R.toWorld(e.clientX, e.clientY); }); addEventListener('pointerdown', () => audio.unlock()); addEventListener('resize', () => R.resize());
+    go('title');
+    const loopF = now => {
+      requestAnimationFrame(loopF); const dt = Math.min(50, now - last); last = now; clock += dt; avg += (dt - avg) * 0.05;
+      if (run) {
+        if (phase === 'burn') { acc += dt * (run.phase === 'after' ? 3 : 1); while (acc > 1000 / 60 && phase === 'burn') { acc -= 1000 / 60; const n = run.n, [x, y] = auto ? aim(run) : hand; run.step(x, y); audio.tick(run); for (const e of run.events) { R.event(e); audio.event(e); } run.events.length = 0; if (run.phase === 'won' || run.phase === 'lost') go('end'); else if (run.n !== n) go('rewind'); } view.alpha = acc / 16.67; }
+        else if (phase === 'rewind') { view.rewind = Math.min(1, clock / 850); if (clock > 850) go('choose'); }
+        else if (phase === 'choose' && clock > 2400) { run.strike(pick(run)); for (const e of run.events) { R.event(e); audio.event(e); } run.events.length = 0; go('burn'); }
+      }
+      R.frame(run, view, dt / 1000); fps.textContent = avg.toFixed(1) + ' мс · качество ' + R.level + (run ? ' · петля ' + (run.n + 1) + ' · теней ' + run.foes.length : '');
+    };
+    requestAnimationFrame(loopF);
+  }
+} else {
+  const S = await SHEETS(); if (S[view0]) await S[view0](); window.labFull = true; requestAnimationFrame(() => { window.labReady = true; });
+}
+
+async function SHEETS() {
+  const sheet = () => el('div', { className: 'sheet' }), dpr = devicePixelRatio;
+  const fig = (box, w, h, draw, name) => { const f = document.createElement('figure'), c = document.createElement('canvas'); c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; const g = c.getContext('2d'); g.scale(dpr, dpr); draw(g, c); f.append(c, name || ''); box.append(f); return c; };
+  return {
+    async world() {
+      const { paintWorld } = await import('../src/art.js'), w = num('w', 390), h = num('h', 844), sc = Math.min(w / 360, h / 600), t0 = performance.now();
+      const c = paintWorld(get('box', 'kitchen'), 180 - w / sc / 2, 300 - h / sc / 2, w / sc, h / sc, sc * dpr); window.labInfo = 'рисунок стола ' + Math.round(performance.now() - t0) + ' мс';
+      c.style.width = w + 'px'; document.body.append(c);
+    },
+    async cast() {
+      const { drawFoe, KINDS, SPAN, FRAMES, drawDebt } = await import('../src/art-foes.js'), box = sheet(), sz = num('cell', 118);
+      for (const k of KINDS) for (let f = 0; f < num('frames', 2); f++) fig(box, sz, sz, (g, c) => { g.translate(sz / 2, sz / 2); g.scale(sz / 2 / SPAN, sz / 2 / SPAN); drawFoe(g, k, f / 2); if (q.has('debt')) drawDebt(g); tint(c); }, k);
+    },
+    async icons() {
+      const { matchIcon, foeIcon } = await import('../src/icons.js'), { KINDS } = await import('../src/art-foes.js'), a = sheet(), b = sheet();
+      const ids = 'plain long fat spark storm banger lasso mirror lantern sulfur bolt cold magnet comet gold twin stub phoenix ember beacon needle wax moon slow'.split(' ');
+      for (const id of ids) { const m = MATCHES.find(x => x.id === id), c = matchIcon(id, m ? m.color : '#ffb347', 112 * dpr), f = document.createElement('figure'); c.style.width = '112px'; f.append(c, id); a.append(f); }
+      for (const id of KINDS) { const c = foeIcon(id, 76 * dpr), f = document.createElement('figure'); c.style.width = '76px'; f.append(c, id); b.append(f); }
+    },
+    async labels() {
+      const { drawLabel, drawIcon } = await import('../src/label.js'), a = sheet(), names = ['Кухня', 'Чердак', 'Лес', 'Море', 'Театр', 'Метель'], w = num('lw', 176);
+      WORLDS6.forEach((id, i) => fig(a, w, w * 1.3, g => drawLabel(g, 0, 0, w, w * 1.3, { box: id, title: names[i], n: i + 1, stars: i % 4 }), ''));
+      WORLDS6.slice(0, 2).forEach((id, i) => fig(a, w, w * 1.3, g => drawLabel(g, 0, 0, w, w * 1.3, { box: id, title: names[i], n: i + 1, locked: true }), ''));
+      for (const s of [180, 60]) fig(a, s, s, g => drawIcon(g, s), 'значок');
+    },
+    async snaps() {
+      const { drawLabel } = await import('../src/label.js'), a = sheet(), names = ['Кухня', 'Чердак', 'Лес', 'Море', 'Театр', 'Метель'], w = num('lw', 176);
+      (get('box') ? [get('box')] : WORLDS6).forEach(id => { const i = WORLDS6.indexOf(id), run = newRun(id, 11 + i); let g = 0; while (run.n < num('loop', 9) && g++ < 9e4) { if (run.phase === 'choose') run.strike(pick(run)); const [x, y] = aim(run); run.step(x, y); run.events.length = 0; run.candle = 9; if (run.phase === 'won') break; }
+        const paths = run.flames.map(f => ({ color: MATCHES.find(m => m.id === f.type).color, path: f.path, len: f.len })); fig(a, w, w * 1.3, g => drawLabel(g, 0, 0, w, w * 1.3, { box: id, title: names[i], sub: 'осталось спичек: 3', score: 48250, stars: 2, paths }), ''); });
+    },
+  };
+}
+function tint(c) { const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data; for (let i = 0; i < d.length; i += 4) { const r = d[i] / 255, e = d[i + 1] / 255, b = d[i + 2] / 255; d[i] = 255 * Math.min(1, r * .5 + e * .95 + b); d[i + 1] = 255 * Math.min(1, r * .42 + e * .88 + b * .8); d[i + 2] = 255 * Math.min(1, r * .62 + e * .75 + b * .3); } g.putImageData(im, 0, 0); }
+</script>
+</body></html>

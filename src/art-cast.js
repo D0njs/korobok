@@ -1,0 +1,255 @@
+// Действующие лица кадра: свеча, спички, тени, глаза в темноте, перемотка. Только расставляет фигуры в пачки R.
+// Всё считается на месте, без новых массивов и строк: кадр не оставляет мусора.
+import { CX, CY, W, H, LOOP } from './sim.js';
+import { FOES } from './foes.js';
+import { foeCell, CANDLE, PUDDLE, DEBT, LEAD, STICK, HEAD, SPAN } from './art.js';
+import { TURN } from './art-foes.js';
+import { matchInk, tale } from './art-match.js';
+import { Stage } from './art-stage.js';
+
+const sin = Math.sin, cos = Math.cos, hyp = Math.hypot, PI = Math.PI;
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const ink = (c1, c2, c3) => ({ c1, c2, c3 });
+export const INKS = {                             // краски теней: тело, кромка, глаза
+  old: ink([0.36, 0.31, 0.50], [0.74, 0.70, 0.92], [1.0, 0.80, 0.42]),
+  fresh: ink([0.42, 0.36, 0.52], [1.0, 0.95, 0.80], [1.15, 1.10, 0.92]),
+  debt: ink([0.50, 0.14, 0.16], [1.0, 0.24, 0.16], [1.35, 0.20, 0.10]),
+  cold: ink([0.30, 0.45, 0.62], [0.62, 0.90, 1.0], [0.75, 0.95, 1.0]),
+  shut: ink([0.70, 0.66, 0.74], [0.80, 0.78, 0.84], [0.2, 0.2, 0.2]),
+  mark: ink([0.1, 0, 0], [1.25, 0.26, 0.14], [1, 0.3, 0.2]),
+  lead: ink([0.72, 0.20, 0.10], [1.25, 0.86, 0.26], [1, 0.9, 0.6]),
+};
+const WAX = [1.0, 0.89, 0.68], WAX2 = [1.0, 0.97, 0.86], wax = ink([0, 0, 0], [0, 0, 0], [1.25, 0.50, 0.14]);
+const PREV = 4096, MASK = PREV - 1, TITLE = ['plain', 'fat', 'spark'], PEEK = ['mote', 'moth', 'soot', 'spider', 'ball', 'beetle'];
+
+export class Cast {
+  constructor(R) {
+    this.R = R; this.stage = new Stage(R, this);
+    this.px = new Float32Array(PREV); this.py = new Float32Array(PREV); this.qx = new Float32Array(PREV); this.qy = new Float32Array(PREV); this.id = new Int32Array(PREV).fill(-1);
+    this.vel = new Float32Array(64); this.lastT = -1; this.lastN = -1; this.run = null; this.mode = '';
+    this.wax = 1; this.duck = 0; this.surge = 0; this.dead = 0; this.dawn = 0; this.after = 0; this.open = 0; this.cool = new Float32Array(3);
+    this.ghost = { kind: '', def: null, a: 0, side: 1, x0: 0, y0: 0, p: 0, x: 0, y: 0, dur: 1, r: 10, age: 0 };
+  }
+
+  frame(run, view, dt) {
+    const R = this.R, mode = run ? view.mode : 'title';
+    if (run !== this.run) { this.run = run; this.id.fill(-1); this.dead = this.dawn = this.after = 0; this.wax = 1; this.lastT = -1; R.fx.reset(); this.stage.reset(); }
+    const tick = run && (run.t !== this.lastT || run.n !== this.lastN);
+    if (mode !== this.mode) {
+      if (mode === 'choose' || mode === 'end') this.open = 0;
+      if (mode === 'choose' && this.mode === 'rewind') { this.after = 1; this.surge = 1.3; }
+      if (mode === 'burn') { this.after = 0; R.fx.newLoop(); }
+      this.mode = mode;
+    }
+    R.pull = mode === 'rewind' ? 1 : this.after * 0.9; R.gustX = R.gustY = 0; R.beam = 0;
+    this.after = Math.max(0, this.after - dt * 1.5); this.open += dt; this.surge *= Math.exp(-dt * 2.4); this.duck *= Math.exp(-dt * 3.2);
+    const alpha = clamp(view.alpha ?? 1, 0, 1);
+    if (mode === 'burn') {
+      this.stage.ground(run, alpha, dt, tick);
+      this.foes(run, alpha, tick, dt); this.stage.boss(run, alpha, tick, dt, 1);
+      this.flames(run, alpha, dt); this.stage.air(run, alpha, dt);
+    } else if (mode === 'rewind') this.rewind(run, clamp(view.rewind, 0, 1), dt);
+    else if (mode === 'choose') { this.eyes(run); if (this.after > 0.01) this.trails(run, LOOP * 0.22 * this.after, this.after, false); }
+    else if (mode === 'title') this.title(dt);
+    else if (mode === 'end') this.end(run, dt);
+    this.candle(run, mode, dt);
+    if (run) { this.lastT = run.t; this.lastN = run.n; }
+  }
+
+  // ---------- свеча ----------
+  candle(run, mode, dt) {
+    const R = this.R, t = R.time, k = run ? clamp(run.candle / run.candleMax, 0, 1) : 0.86;
+    this.wax += (k - this.wax) * Math.min(1, dt * 5);
+    if (mode === 'end' && run.phase === 'lost') this.dead = Math.min(1, this.dead + dt * 3); else this.dead = 0;
+    const h = 9 + 37 * this.wax, top = CY + 9 - h, live = 1 - this.dead, low = clamp((0.34 - k) / 0.3, 0, 1);   // чем меньше воска, тем тревожнее огонь
+    const fl = 1 + 0.07 * sin(t * 11.3) + 0.05 * sin(t * 17.9) + low * 0.16 * sin(t * 23 + sin(t * 7) * 3);
+    const I = live * fl * (1 - 0.72 * this.duck) * (0.72 + 0.28 * this.wax) + this.surge * 0.5, lit = R.fade * (0.10 + 0.72 * Math.min(1.15, I));
+    for (let i = 0; i < 3; i++) { wax.c1[i] = WAX[i] * lit; wax.c2[i] = WAX2[i] * lit; }
+    R.occ(CX, CY + 14, 20, 0.0);
+    R.spr(CX, CY + 11, 30, 15, 0, 1, 0, 0, PUDDLE, wax, 1, 0.10 * I, 0, 0);
+    R.spr(CX, top - 5 + (h + 5) / 2, 15, (h + 5) / 2, 0, 1, 0, 0, CANDLE, wax, 1, 0.80 * I, 0.2, 0, 0, 0, 1, clamp((h + 5) / 60, 0.1, 1));
+    if (I <= 0.02) { if (dt > 0 && R.fx.r() < dt * 26) R.fx.puff(CX, top - 8, 0, -26, 9, 1.6, 0.30); return; }
+    const y = top - 8, s = (11 + 2.5 * this.wax) * (0.55 + 0.45 * I) * (1 + this.surge * 0.55), lean = 0.10 * sin(t * 2.3) + 0.06 * sin(t * 5.1) + this.duck * 0.9 * sin(t * 31) + R.gustX * 0.004;
+    R.flame(CX + 0.6, y, s, lean, 1.0, 0.70, 0.26, Math.min(1, I + 0.2), 0.37, 1.12, 1.1, 1);
+    R.light(CX, y - 6, (mode === 'title' ? 185 : 168) + 40 * this.surge, 0.80 * I, 1.0, 0.76, 0.46, 0.055);
+    R.light(CX, y - 4, 50, 0.32 * I, 1.0, 0.70, 0.36, 0);
+    if (dt > 0) { R.splat(CX, y - 7, 5, 4 * dt * I, 1.0, 0.55, 0.16, dt); if (R.fx.r() < dt * 1.6) R.fx.ember(CX, y - 14, 8, 1, 0.7, 0.3, 0.7); }
+  }
+
+  // ---------- спички ----------
+  flames(run, a, dt) {
+    const t = run.t - 1, F = run.flames;
+    if (t < 0) return;
+    for (let i = 0; i < F.length; i++) {
+      const f = F[i]; if (!f.on) continue;
+      const P = f.path, j = Math.min(t, f.len - 1), k = Math.max(0, j - 1), x = P[k * 2] + (P[j * 2] - P[k * 2]) * a, y = P[k * 2 + 1] + (P[j * 2 + 1] - P[k * 2 + 1]) * a;
+      const n = (i & 31) * 2, q = Math.min(1, dt * 14), b = Math.max(0, j - 3), V = this.vel;
+      V[n] += ((P[j * 2] - P[b * 2]) / 3 - V[n]) * q; V[n + 1] += ((P[j * 2 + 1] - P[b * 2 + 1]) / 3 - V[n + 1]) * q;
+      if (f.clone) this.match(run, f, i, W - x, H - y, -V[n], -V[n + 1], j, false, dt, W, H, -1);
+      this.match(run, f, i, x, y, V[n], V[n + 1], j, f === run.live, dt, 0, 0, 1);
+    }
+  }
+  // Один огонёк со следом и древком. (ox, oy, sg) отражает путь для зеркальной спички.
+  match(run, f, i, x, y, vx, vy, j, live, dt, ox, oy, sg) {
+    const R = this.R, m = matchInk(f.type), l = m.light, P = f.path, tm = R.time, id = m.def.id;
+    let c = m.rgb; const warm = live && run.warm !== undefined ? clamp(run.warm, 0, 1) : 1;
+    if (warm < 0.7) { const q = 1 - warm / 0.7; for (let k = 0; k < 3; k++) this.cool[k] = c[k] + (ICE[k] - c[k]) * q * 0.8; c = this.cool; }
+    const hot = clamp(f.fire ?? 1, 0.2, 2), fan = f.fan > 0 ? 1.22 : 1, dim = (f.home ? 0.72 : 1) * (0.6 + 0.4 * warm);
+    const size = Math.min(40, (f.r || 15) * (f.grow || 1)) * (live ? 1.02 : 0.84), left = 1 - j / (live ? LOOP : f.len), a = live ? 1 : 0.84;
+    const born = clamp(j / 14, 0, 1), flare = born < 1 ? 1 + 0.8 * sin(born * PI) : 1, die = left < 0.05 ? 0.4 + left * 12 : 1, s = size * flare * die * fan * dim * (0.84 + 0.16 * hot);
+    // след: горячая лента, в ней ещё можно сжечь
+    const n = Math.min(j, Math.round(f.trail || 26)), st = n > 40 ? 3 : 2;
+    let first = 1;
+    for (let k = 0; k <= n; k += st) {
+      const p = (j - k) * 2, q = Math.max(0, p - 2 * st), dx = P[p] - P[q], dy = P[p + 1] - P[q + 1], L = hyp(dx, dy) || 1;
+      const u = 1 - k / (n + 1), w = 2.5 + 6 * u, X = k ? ox + sg * P[p] : x, Y = k ? oy + sg * P[p + 1] : y, nx = -dy / L * w, ny = dx / L * w, al = a * (0.12 + 0.50 * u) * (L < 0.2 && k ? 0.25 : 1);
+      if (first) { R.glow.cut(); R.glow.vert(X + nx, Y + ny, -1, 2.4, c[0], c[1], c[2], al); R.glow.cut(); first = 0; } else R.glow.vert(X + nx, Y + ny, -1, 2.4, c[0], c[1], c[2], al);
+      R.glow.vert(X - nx, Y - ny, 1, 2.4, c[0], c[1], c[2], al);
+      if (dt > 0 && k % 6 === 0 && k > 3 && R.fx.r() < 0.5) R.splat(X, Y, 4.5 + 3 * u, 8 * dt * u * a, c[0], c[1] * 0.8, c[2] * 0.7, 0);
+      if (k && k % 24 === 0) R.light(X, Y, 50, 0.26 * a * u, l[0], l[1] * 0.85, l[2] * 0.7, 0);
+    }
+    // древко: у живой спички видно целиком, оно и есть часы петли
+    const len = 9 + 36 * left * (id === 'stub' ? 0.6 : id === 'long' ? 1.35 : 1), by = y + size * 0.30, th = id === 'fat' ? 7.5 : id === 'needle' ? 3 : 5;
+    R.spr(x + 0.40 * len * 0.5, by + 0.917 * len * 0.5, th, len * 0.5, -0.411, live ? 1 : 0.42, 0, 0, STICK, m.ink, 0.10, 0, 0.5, 1, 0, 1 - clamp(len / 50, 0, 1), 1, 1);
+    R.spr(x, by, th * 1.25, th * 1.25, 0, live ? 1 : 0.5, 0, 0, HEAD, m.ink, 0.35, 0.6, 0.3, 1);
+    const fl = 1 + 0.06 * sin(tm * 13 + i * 2.1) + 0.05 * sin(tm * 19.7 + i), wind = this.stage.windAt(run, y) + R.gustX * 0.005;
+    const lean = Math.atan2(-vx * 0.21 + wind, Math.max(0.35, 1 + vy * 0.12)), stretch = clamp(1.10 + 0.05 * vy + 0.04 * Math.abs(vx), 0.95, 1.5) * m.tall;
+    if (live) R.shape(0, x, y, size * 2.1, size * 2.1, 0, 0, 0, 0, c[0], c[1], c[2], 0.26 * fl);
+    if (!m.noFlame) R.flame(x, by - 1, s * fl, lean, c[0], c[1], c[2], a, 0.13 + i * 0.29, stretch, (live ? 1.10 : 0.94) * (0.8 + 0.2 * Math.min(hot, 1.4)), m.blue);
+    tale(R, m, f, i, x, y, by, s, a, left, vx, vy, dt);
+    const r = (live ? 150 : 108) * (0.86 + 0.14 * size / 12) * m.far * (0.75 + 0.25 * dim), I = (live ? 0.98 : 0.52) * fl * flare * die * dim * fan;
+    R.light(x, y - 4, r, I, l[0], l[1], l[2], 0.06);
+    if (dt > 0) {
+      R.splat(x, y - size * 0.2, size * 0.46, (live ? 12 : 7) * dt * die * fan, c[0], c[1] * 0.86, c[2] * 0.72, dt * (live ? 0.9 : 0.35));
+      if (R.fx.r() < dt * (live ? 11 : 3) * (fan > 1 ? 3 : 1)) R.fx.ember(x, y - 5, 16, c[0], c[1], c[2], live ? 1 : 0.7);
+    }
+    if (f.safe > 0) { R.shape(1, x, y, size + 13, size + 13, -tm, 6, 0, 8, 0.75, 0.93, 1, 0.8); R.shape(1, x, y, size + 13, size + 13, 0, 0, 0, 0, 0.5, 0.8, 1, 0.3); }
+    if (!live) return;
+    if (run.warm !== undefined && warm < 0.98) R.shape(1, x, y, size + 9, size + 9, 0, 18, warm, 0, 0.55 + 0.45 * warm, 0.85, 1.0 - 0.5 * warm, 0.9);
+    else R.shape(1, x, y, size + 5, size + 5, tm * 0.5, 6, 0, 18, 1, 0.94, 0.78, 0.30);
+  }
+
+  // ---------- тени ----------
+  foes(run, a, tick, dt) {
+    const L = run.foes;
+    for (let i = 0; i < L.length; i++) {
+      const f = L[i], k = f.uid & MASK;
+      if (this.id[k] !== f.uid || f.age < 2) { this.id[k] = f.uid; this.px[k] = this.qx[k] = f.x; this.py[k] = this.qy[k] = f.y; }
+      else if (tick) { this.px[k] = this.qx[k]; this.py[k] = this.qy[k]; this.qx[k] = f.x; this.qy[k] = f.y; }
+      this.foe(f, this.px[k] + (f.x - this.px[k]) * a, this.py[k] + (f.y - this.py[k]) * a, f.x - this.px[k], f.y - this.py[k], clamp(f.p * 14 + 0.1, 0, 1), 0, dt);
+    }
+  }
+  foe(f, x, y, vx, vy, al, burn, dt) {
+    const R = this.R, t = R.time, seed = (f.uid * 0.618) % 1, sc = (0.94 + 0.36 * clamp(f.p, 0, 1)) * (0.7 + 0.3 * al), r = f.r * sc, cold = f.slow > 0 || f.chill > 0, ghost = f.ghost > 0, shut = !!f.shut;
+    const set = f.debt ? INKS.debt : cold ? INKS.cold : shut ? INKS.shut : f.fresh ? INKS.fresh : INKS.old;
+    const cell = foeCell(shut && f.kind === 'mask' ? 'shut' : f.kind, Math.floor(t * (cold ? 4 : 9) + seed * 4) & 3), turn = TURN[f.kind], fx = !turn && x > CX + 2 ? -1 : 1;
+    const rot = turn ? (vx || vy ? Math.atan2(vy, vx) : Math.atan2(CY - y, CX - x)) + PI / 2 : 0.10 * sin(t * 5 + seed * 9);
+    const hurt = 1 - f.hp / f.max, hot = f.hot > 0 && !shut ? 0.16 + 0.05 * sin(t * 40) : 0, blink = (t * 0.31 + seed * 3.7) % 1 < 0.035 ? 0 : 1, hop = turn ? 0 : -Math.abs(sin(t * 6 + seed * 7)) * 1.6;
+    if (ghost) al *= 0.34 + 0.16 * sin(t * (6 + (90 - f.ghost) * 0.25));
+    if (f.debt) { R.shape(0, x, y, r * 2.2, r * 2.2, 0, 12, t * 0.09, 9, 1, 0.22, 0.14, 0.60 * al); R.light(x, y, r * 3.6, 0.30 * al, 1, 0.14, 0.08, 0); }
+    else if (f.fresh && !ghost) R.shape(0, x, y, r * 2.05, r * 2.05, 0, 12, -t * 0.05, 10, 1, 0.95, 0.80, 0.24 * al * (0.7 + 0.3 * sin(t * 5 + seed * 6)));
+    if (f.def && f.def.aura) R.shape(0, x, y, f.def.aura, f.def.aura, t * 0.2, 6, 0, 34, 0.75, 0.80, 0.45, 0.32 * al);
+    if (f.guarded > 0) R.shape(1, x, y, r * 1.55, r * 1.55, -t * 0.8, 6, 0, 9, 0.80, 0.86, 0.45, 0.65 * al);
+    R.spr(x, y + hop, r * SPAN * fx, r * SPAN, rot * fx, al, ghost ? 0 : Math.max(burn, hurt * 0.42 + hot), r * 0.045, cell, set, ghost ? 0.9 : f.debt ? 0.62 : f.fresh ? 0.50 : 0.30, shut ? 0 : ghost ? 0.3 : blink * (f.fresh || f.debt ? 1.1 : 0.85), seed, 1);
+    if (f.debt) R.spr(x, y + hop, r * SPAN * fx, r * SPAN, 0, al, burn, r * 0.03, DEBT, INKS.mark, 0.9, 1, seed, 0);
+    if (f.lead) R.spr(x, y + hop, r * SPAN, r * SPAN, 0, al, burn, 0, LEAD, INKS.lead, 0.9, 1, seed, 0);
+    if (!ghost) R.occ(x, y, r * 1.25, 0.95 * al);
+    if (f.hot > 0 && dt > 0) {
+      if (shut || (f.def && f.def.armor)) { if (R.fx.r() < dt * 22) R.fx.spark(x, y, (R.fx.r() - 0.5) * 240, (R.fx.r() - 0.7) * 200, 1.1, 0.22, 1, 0.96, 0.8); }
+      else { if (R.fx.r() < dt * 34) R.fx.ember(x + (R.fx.r() - 0.5) * r, y - r * 0.4, 20, 1, 0.55, 0.2, 0.8); R.splat(x, y - r * 0.2, r * 0.7, 3.2 * dt, 1, 0.42, 0.10, dt * 1.4); }
+    }
+  }
+
+  // ---------- выбор спички: в темноте один за другим открываются глаза нового слоя ----------
+  eyes(run) {
+    const N = run.layers.length;
+    for (let n = 0; n < N; n++) {
+      const L = run.layers[n], last = n === N - 1;
+      for (let i = 0; i < L.length; i++) {
+        const s = L[i], debt = !last && run.debt.has(s.id); if (!last && !debt) continue;
+        const k = clamp((this.open - (debt ? 0.55 : 0.25) - (s.t || 0) / LOOP * 0.8) * 4, 0, 1); if (k <= 0) continue;
+        const d = FOES[s.kind]; if (!d) { if (last) this.stage.omen(s, k); continue; }
+        const c = cos(s.a), q = sin(s.a), m = Math.min(c > 0 ? (W - 20 - CX) / c : c < 0 ? (20 - CX) / c : 1e9, q > 0 ? 152 / q : q < 0 ? -226 / q : 1e9) * (debt ? 0.95 : 1), sway = sin(this.R.time * 1.7 + i * 2.3) * 2;
+        this.look(s.kind, s.id, d.r + (s.lead ? 4 : 0), last, debt, !!s.lead, CX + c * (m - 4 + sway), CY + q * (m - 4 + sway), -c, -q, k);
+      }
+    }
+  }
+  // Тень, которая просто смотрит на свечу.
+  look(kind, uid, r, fresh, debt, lead, x, y, vx, vy, k) {
+    const g = this.ghost; g.kind = kind; g.def = FOES[kind]; g.uid = uid; g.r = r * 1.05; g.p = 0.2; g.hp = g.max = 1; g.slow = g.chill = g.hot = g.ghost = g.guarded = 0; g.shut = false; g.fresh = fresh; g.debt = debt; g.lead = lead;
+    const def = g.def; g.def = null; this.foe(g, x, y, vx, vy, k, 0, 0); g.def = def;
+  }
+
+  // ---------- перемотка: снимок на длинной выдержке втягивается в свечу ----------
+  rewind(run, r, dt) {
+    const e = r < 0.5 ? 2 * r * r : 1 - (2 - 2 * r) ** 2 / 2, now = Math.round((1 - e) * (LOOP - 1)), L = run.foes, g = this.ghost;
+    for (let i = 0; i < L.length; i++) {                 // уцелевшие тени пятятся в темноту
+      const f = L[i], p = f.p - e * LOOP / f.dur; if (p < 0 || !f.def) continue;
+      Object.assign(g, f); g.p = p; g.hot = 0; f.def.move(g, run); this.foe(g, g.x, g.y, CX - g.x, CY - g.y, clamp(p * 6, 0, 1) * (1 - e * 0.4), 0, 0);
+    }
+    this.stage.boss(run, 1, false, dt, 1 - e);
+    this.R.fx.replay(now, dt); this.trails(run, now, 1, true);
+    this.surge = Math.max(this.surge, e * e * 0.9);
+  }
+  // Пути партии светящимися лентами от начала до тика now, яркость k; heads: в конце ленты бежит огонёк.
+  trails(run, now, k, heads) {
+    const R = this.R, F = run.flames, st = F.length > 8 ? 5 : 4;
+    for (let i = 0; i < F.length; i++) {
+      const f = F[i], P = f.path, m = matchInk(f.type), c = m.rgb, l = m.light, end = Math.min(f.len - 1, Math.round(now));
+      let first = 1; const X = P[end * 2], Y = P[end * 2 + 1];
+      for (let j = end; j >= 0; j -= st) {
+        const p = j * 2, q = Math.max(0, j - st) * 2, dx = P[p] - P[q], dy = P[p + 1] - P[q + 1], d = hyp(dx, dy) || 1, near = 1 - clamp((end - j) / 90, 0, 1);
+        const w = 7 + 5 * near, nx = -dy / d * w, ny = dx / d * w, al = k * (0.34 + 0.75 * near * near) * (d < 0.4 ? 0.3 : 1);
+        if (first) { R.glow.cut(); R.glow.vert(P[p] + nx, P[p + 1] + ny, -1, 7, c[0], c[1], c[2], al); R.glow.cut(); first = 0; } else R.glow.vert(P[p] + nx, P[p + 1] + ny, -1, 7, c[0], c[1], c[2], al);
+        R.glow.vert(P[p] - nx, P[p + 1] - ny, 1, 7, c[0], c[1], c[2], al);
+        if (j % 32 < st) R.light(P[p], P[p + 1], 66, 0.20 * k, l[0], l[1], l[2], 0);
+      }
+      if (!heads) continue;
+      R.flame(X, Y + 4, 13, sin(R.time * 9 + i) * 0.4, c[0], c[1], c[2], 1, i * 0.29, 1.1, 1.3, 0); R.light(X, Y, 120, 0.6, l[0], l[1], l[2], 0.03);
+      R.shape(1, X, Y, 26, 26, 0, 0, 0, 0, c[0], c[1], c[2], 0.5); R.splat(X, Y, 8, 0.45, c[0], c[1] * 0.85, c[2] * 0.7, 0);
+      if (R.fx.r() < 0.5) R.fx.spark(X, Y, (R.fx.r() - 0.5) * 120, (R.fx.r() - 0.5) * 120, 1.6, 0.4, c[0], c[1], c[2]);
+    }
+  }
+
+  // ---------- заставка: три спички рисуют петли вокруг свечи, из темноты смотрят тени ----------
+  title(dt) {
+    const R = this.R, t = R.time * 0.55, ux = Math.min(R.view[2] / 2 - 26, 210), uy = Math.min(R.view[3] / 2 - 40, 330);
+    for (let i = 0; i < 3; i++) {
+      const m = matchInk(TITLE[i]), c = m.rgb, l = m.light, at = t + i * 2.17;
+      let first = 1, X = 0, Y = 0;
+      for (let k = 0; k < 40; k++) {
+        const q = at - k * 0.021, x = CX + ux * sin(q * (1 + i * 0.13) + i) * (0.78 + 0.22 * cos(q * 0.7)), y = CY + uy * 0.86 * sin(q * (0.73 + i * 0.09) + i * 2.4), dx = X - x, dy = Y - y;
+        if (!k) { X = x; Y = y; continue; }
+        const L = hyp(dx, dy) || 1, u = 1 - k / 40, w = 2 + 6 * u, nx = -dy / L * w, ny = dx / L * w;
+        if (first) { R.glow.cut(); R.glow.vert(X + nx, Y + ny, -1, 2.4, c[0], c[1], c[2], 0.6 * u); R.glow.cut(); first = 0; } else R.glow.vert(x + nx, y + ny, -1, 2.4, c[0], c[1], c[2], 0.6 * u);
+        R.glow.vert(x - nx, y - ny, 1, 2.4, c[0], c[1], c[2], 0.6 * u);
+        if (k === 1) {
+          R.flame(X, Y + 5, 15, Math.atan2(-dx * 0.10, Math.max(0.3, 1 + dy * 0.1)), c[0], c[1], c[2], 1, i * 0.31, 1.15, 1.1, 1); R.light(X, Y, 160, 0.86, l[0], l[1], l[2], 0.05); R.shape(0, X, Y, 30, 30, 0, 0, 0, 0, c[0], c[1], c[2], 0.3);
+          if (dt > 0) { R.splat(X, Y - 2, 7.5, 11 * dt, c[0], c[1] * 0.85, c[2] * 0.7, dt * 0.7); if (R.fx.r() < dt * 9) R.fx.ember(X, Y - 5, 16, c[0], c[1], c[2], 1); }
+        }
+        X = x; Y = y;
+      }
+    }
+    for (let i = 0; i < 9; i++) {
+      const w = R.time * 0.11 + i * 0.37, a = i * 2.399 + Math.floor(w) * 1.7, k = clamp(sin((w % 1) * PI) * 2.2, 0, 1), c = cos(a), s = sin(a), m = Math.min((R.view[2] / 2 - 10) / Math.abs(c || 1e-6), (R.view[3] / 2 - 14) / Math.abs(s || 1e-6));
+      this.look(PEEK[i % PEEK.length], i * 7 + 3, 13, false, false, false, CX + c * (m + 18 - 26 * k), CY + s * (m + 18 - 26 * k), -c, -s, k);
+    }
+  }
+
+  // ---------- развязка ----------
+  end(run, dt) {
+    const R = this.R;
+    if (run.phase === 'won') {
+      this.dawn = Math.min(1, this.dawn + dt * 1.6); this.surge = Math.max(this.surge, 0.8); R.day = this.dawn * 0.55;
+      if (dt > 0 && R.fx.r() < dt * 9) R.fx.firework(30 + R.fx.r() * (W - 60), 40 + R.fx.r() * 400);
+      this.trails(run, LOOP - 1, this.dawn * 0.8, false); return;
+    }
+    const L = run.foes; for (let i = 0; i < L.length; i++) this.foe(L[i], L[i].x, L[i].y, CX - L[i].x, CY - L[i].y, 1, 0, 0);
+    this.stage.boss(run, 1, false, dt, 1);
+    for (let i = 0; i < 18; i++) {                       // темнота сходится к свече
+      const k = clamp((this.open - 0.6 - i * 0.05) * 3, 0, 1), a = i * 2.399, d = 86 + (i * 53) % 190; if (k <= 0) continue;
+      this.look(PEEK[i % PEEK.length], i * 5 + 1, 11 + (i % 3) * 3, false, false, false, CX + cos(a) * Math.min(d, 165) * (1 - 0.1 * k), CY + sin(a) * d * 1.25 * (1 - 0.1 * k), -cos(a), -sin(a), k);
+    }
+  }
+}
+const ICE = [0.55, 0.80, 1.0];

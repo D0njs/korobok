@@ -1,73 +1,83 @@
-// Тени, беды и боссы. Тень идёт от края (x0, y0) к блюдцу; p от 0 до 1 её путь, beats его длина в ударах.
-// Путь тени не зависит от игрока, иначе повторы перестанут попадать.
-import { CX, CY, W, H, SAUCER } from './sim.js';
+// Тени. Тень идёт от края (x0, y0) к блюдцу; p от 0 до 1 её путь, beats его длина в ударах.
+// Путь тени не зависит от игрока, иначе повторы перестанут попадать. Холод и магнит лишь ненадолго
+// сдвигают её (lag, ox, oy), потом она возвращается на своё место в графике.
+//
+// Поля: hp, r, beats, bite сколько воска съест, pts очки, cost цена в слое, role роль в рисунке (light, mid, heavy).
+// Крючки: move(f, run), tick(run, f), onKill(run, f, by) -> true, если тень не умерла, onDeath(run, f).
+import { CX, CY, SAUCER, BEAT } from './sim.js';
+export { HAZARDS } from './hazards.js';
+export { BOSSES } from './bosses.js';
 
 const TAU = Math.PI * 2;
-function radial(f, a, off = 0) {
-  const R = Math.hypot(f.x0 - CX, f.y0 - CY), d = R + (SAUCER + 4 - R) * f.p;
-  const x = CX + Math.cos(a) * d, y = CY + Math.sin(a) * d;
-  f.x = x - Math.sin(a) * off; f.y = y + Math.cos(a) * off;
+const ease = k => k * k * (3 - 2 * k);
+// Точка на пути: угол a, доля пути q, отступ вбок off. R: как далеко тень вышла.
+function radial(f, a, off = 0, q = f.p) {
+  const d = f.R + (SAUCER + 4 - f.R) * q, c = Math.cos(a), s = Math.sin(a);
+  f.x = CX + c * d - s * off; f.y = CY + s * d + c * off;
 }
 
 export const FOES = {
-  mote: { hp: 7, r: 10, beats: 11, bite: 1, pts: 10, move: f => radial(f, f.a) },
-  moth: { hp: 6, r: 9, beats: 9, bite: 1, pts: 15, move: f => radial(f, f.a, Math.sin(f.p * TAU * 2.5) * 40 * (1 - f.p) * f.side) },
-  soot: { hp: 42, r: 17, beats: 17, bite: 2, pts: 40, move: f => radial(f, f.a) },
-  spider: { hp: 11, r: 10, beats: 15, bite: 1, pts: 25, move: f => radial(f, f.a + f.side * f.p * 4.2) },
-  beetle: { hp: 24, r: 13, beats: 16, bite: 2, pts: 60, armor: true, move: f => radial(f, f.a) },
+  mote: { hp: 7, r: 10, beats: 11, bite: 1, pts: 10, cost: 1, role: 'light', move: f => radial(f, f.a) },
+  moth: { hp: 6, r: 9, beats: 9, bite: 1, pts: 15, cost: 1.2, role: 'light', move: f => radial(f, f.a, Math.sin(f.p * TAU * 2.5) * 40 * (1 - f.p) * f.side) },
+  soot: { hp: 42, r: 17, beats: 17, bite: 2, pts: 40, cost: 3, role: 'heavy', move: f => radial(f, f.a) },
+  // Паук идёт по спирали.
+  spider: { hp: 11, r: 10, beats: 15, bite: 1, pts: 25, cost: 1.8, role: 'mid', move: f => radial(f, f.a + f.side * f.p * 4.2) },
+  // Жук в панцире: берёт вспышка, взрыв, игла.
+  beetle: { hp: 24, r: 13, beats: 16, bite: 2, pts: 60, cost: 3, role: 'heavy', armor: true, move: f => radial(f, f.a) },
+  // Клубок распадается на крошки.
   ball: {
-    hp: 16, r: 14, beats: 13, bite: 2, pts: 20, move: f => radial(f, f.a),
-    onDeath(run, f) {
-      for (const k of [-1, 0, 1]) {
-        run.foes.push({
-          ...f, uid: run.fid++, kind: 'crumb', def: FOES.crumb, a: f.a + k * 0.5 / (1 + f.p), p: Math.max(0, f.p - 0.12),
-          dur: FOES.crumb.beats * 30, hp: FOES.crumb.hp, max: FOES.crumb.hp, r: FOES.crumb.r, dead: false, age: 0,
-        });
-      }
+    hp: 16, r: 14, beats: 13, bite: 2, pts: 20, cost: 2.6, role: 'heavy', move: f => radial(f, f.a),
+    onDeath(run, f) { for (const k of [-1, 0, 1]) run.child(f, 'crumb', f.a + k * 0.5 / (1 + f.p), Math.max(0, f.p - 0.12)); },
+  },
+  crumb: { hp: 4, r: 7, beats: 12, bite: 1, pts: 8, cost: 0.7, role: 'light', move: f => radial(f, f.a) },
+  // Нетопырь летит рывками в такт: удар висит, удар летит.
+  bat: {
+    hp: 9, r: 10, beats: 12, bite: 1, pts: 20, cost: 1.5, role: 'mid',
+    move(f) {
+      const n = 6, q = f.p * n, i = Math.min(n - 1, Math.floor(q)), k = ease(Math.min(1, Math.max(0, (q - i) * 2 - 0.8)));
+      const z = j => (j % 2 ? 1 : -1) * 0.2 * f.side * (1 - j / n);
+      radial(f, f.a + z(i) + (z(i + 1) - z(i)) * k, 0, (i + k) / n);
     },
   },
-  crumb: { hp: 4, r: 7, beats: 12, bite: 1, pts: 8, move: f => radial(f, f.a) },
-};
-
-// Беды гасят живую спичку. Каждая заранее предупреждает: wait > 0, пока она только показана.
-export const HAZARDS = {
-  drop: {
-    boil: true,
-    make: (run, s) => ({ kind: 'drop', x: s.x, y: s.y ?? -14, vx: s.vx || 0, vy: s.vy ?? 2.6, r: 8, wait: 45, wait0: 45 }),
-    tick(run, h) {
-      if (h.wait > 0) { h.wait--; return; }
-      h.x += h.vx; h.y += h.vy;
-      if (h.y > H + 20 || h.x < -30 || h.x > W + 30 || h.y < -30) h.dead = true;
-      run.douse(h.x, h.y, h.r, 'drop');
-    },
+  // Репей: рядом с ним тени горят вдвое хуже.
+  burr: {
+    hp: 13, r: 11, beats: 14, bite: 1, pts: 30, cost: 2, role: 'mid', aura: 54, move: f => radial(f, f.a),
+    tick(run, f) { run.near(f.x, f.y, 54, e => { if (e.def !== f.def) e.guarded = 2; }); },
   },
-  draft: {
-    make: (run, s) => ({ kind: 'draft', x: W / 2, y: s.y, r: 30, dir: s.dir || 1, wait: 60, wait0: 60, life: 45 }),
-    tick(run, h) {
-      if (h.wait > 0) { h.wait--; return; }
-      if (--h.life <= 0) h.dead = true;
-      const f = run.live;
-      if (f && f.on && Math.abs(f.y - h.y) < h.r) run.douse(f.x, f.y, 1, 'draft');
-    },
+  // Медуза плывёт толчками и заживает, если её бросить.
+  jelly: {
+    hp: 20, r: 14, beats: 15, bite: 2, pts: 30, cost: 2.4, role: 'heavy',
+    move(f) { const q = f.p * 8, i = Math.floor(q); radial(f, f.a, Math.sin(f.p * TAU) * 24 * f.side, (i + ease(q - i)) / 8); },
+    tick(run, f) { if (!f.hot && f.hp < f.max) f.hp = Math.min(f.max, f.hp + f.max * 0.01); },
   },
-};
-
-export const BOSSES = {
-  // Гасильник: медный колпак на длинной ручке. Кружит сверху, а в конце петли накрывает свечу.
-  snuffer: {
-    make: run => ({ kind: 'snuffer', x: CX, y: -80, r: 34, hp: 620 + run.heat * 90, max: 620 + run.heat * 90, on: false, hot: 0, dead: false }),
-    tick(run, b, t) {
-      if (b.hot) b.hot--;
-      b.on = t > 40;
-      if (t < 600) {
-        const k = Math.min(1, t / 120);
-        b.x = CX + Math.sin(t / 720 * TAU * 3) * 110;
-        b.y = -80 + k * 190 + Math.sin(t / 720 * TAU * 5) * 34;
-      } else {
-        const k = Math.min(1, (t - 600) / 80);
-        b.x += (CX - b.x) * 0.12; b.y += (CY - 40 - b.y) * 0.02 + k * 1.2;
-        if (t === 690) run.bite(3, CX, CY);
-      }
+  // Маска горит, только пока открыта: такт закрыта, такт открыта.
+  mask: {
+    hp: 11, r: 12, beats: 15, bite: 1, pts: 35, cost: 2, role: 'mid', move: f => radial(f, f.a, Math.sin(f.p * TAU) * 30 * f.side),
+    tick(run, f) { f.shut = Math.floor(run.t / (BEAT * 3)) % 2 === (f.side > 0 ? 0 : 1); },
+  },
+  // Двойник оживает, если брат ещё жив. Сожги обоих за полторы секунды.
+  twin: {
+    hp: 8, r: 10, beats: 14, bite: 1, pts: 25, cost: 1.6, role: 'mid', move: f => radial(f, f.a, Math.sin(f.p * TAU * 1.5) * 26 * f.side),
+    onKill(run, f) {
+      const o = run.foes.find(e => !e.dead && !e.ghost && e !== f && e.pair && e.pair === f.pair);
+      if (!o) { for (const e of run.foes) if (e.ghost && e.pair === f.pair) e.dead = true; return false; }
+      f.ghost = 90; f.hp = f.max;
+      run.emit('ghost', f.x, f.y, { kind: 'twin' });
+      return true;
+    },
+    tick(run, f) { if (f.ghost && --f.ghost === 0) run.emit('revive', f.x, f.y, { kind: 'twin' }); },
+  },
+  // Снежинка на месте гибели оставляет иней: ударил и уходи.
+  flake: {
+    hp: 5, r: 9, beats: 13, bite: 1, pts: 15, cost: 1.2, role: 'light', move: f => radial(f, f.a + f.side * Math.sin(f.p * 5) * 0.35, Math.sin(f.p * TAU * 2) * 16),
+    onDeath(run, f) { run.hazard({ kind: 'frost', x: f.x, y: f.y, r: 26, wait: 36, life: 50 }); },
+  },
+  // Волк кружит поодаль, потом бросается к свече.
+  wolf: {
+    hp: 15, r: 12, beats: 14, bite: 2, pts: 35, cost: 2.2, role: 'mid',
+    move(f) {
+      const p = f.p, q = p < 0.3 ? p / 0.3 * 0.42 : p < 0.72 ? 0.42 + (p - 0.3) * 0.12 : 0.47 + ease((p - 0.72) / 0.28) * 0.53;
+      radial(f, f.a + f.side * 2.6 * ease(Math.max(0, Math.min(1, (p - 0.15) / 0.6))), 0, q);
     },
   },
 };

@@ -22,7 +22,7 @@ export function showEnd(app, run, opt, res) {
   const total = res.sparks + res.bonus, gain = h('b', { text: '+0' });
   const news = [
     res.record && t('record'),
-    ...res.orders.map(o => app.ui.orderText(o) + ' +' + num(o.reward)),
+    ...res.orders.map(o => [app.ui.orderText(o), h('em', {}, icon('spark', 14), num(o.reward))]),
     ...res.goals.map(id => t('goalDone', { x: name('goals', id) })),
     res.canBuy && t('newMatch'),
   ].filter(Boolean);
@@ -38,10 +38,10 @@ export function showEnd(app, run, opt, res) {
       h('div', {}, h('span', { text: t('flashes') }), h('b', { text: num(s.flashes) })),
       h('div', {}, h('span', { text: t('combo') }), h('b', { text: '×' + s.bestCombo }))),
     h('div.gain', {}, icon('spark', 22), gain),
-    news.length ? h('ul.news', {}, news.slice(0, 4).map(x => h('li', { text: x }))) : '',
+    news.length ? h('ul.news', {}, news.slice(0, 4).map(x => h('li', {}, x))) : '',
     h('button.striker', { onclick: nextBox ? go({ box: nextBox.id, heat: 0 }) : go(opt) }, h('span', { text: nextBox ? t('next', { x: name('boxes', nextBox.id) }) : t('again') })),
     h('div.duo', {},
-      h('button.plain', { onclick: () => app.share(pic) }, icon('share', 18), t('share')),
+      h('button.plain', { onclick: () => app.share(pic) }, icon('share', 18), t('shareShort')),
       h('button.plain', { text: t('home'), onclick: () => { app.audio.ui('tap'); if (nextBox) app.save.box = nextBox.id; app.home(); } }))));
   requestAnimationFrame(draw);
   const count = now => { const k = Math.min(1, (now - t0) / 1100); gain.textContent = '+' + num(Math.round(total * k)); if (k < 1) requestAnimationFrame(count); };

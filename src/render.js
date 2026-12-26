@@ -1,0 +1,172 @@
+// Рисовальщик «Коробка» на WebGL2. Порядок кадра описан в shaders.js, расстановка фигур в art-cast.js и art-fx.js.
+import { W, H } from './sim.js';
+import { FOES } from './foes.js';
+import * as S from './shaders.js';
+import { program, Batch, Strip, texture, target, noiseTile } from './art-gl.js';
+import { buildAtlas, drawBossCells, paintWorld, paintRelief, UV, WORLDS, A } from './art.js';
+import { canvas as makeCanvas } from './art-kit.js';
+import { Cast } from './art-cast.js';
+import { Fx } from './art-fx.js';
+
+const LEVELS = [                                  // от лёгкого к полному
+  { dpr: 1.25, fire: 0.75, light: 0.34, steps: 7 },
+  { dpr: 1.6, fire: 0.95, light: 0.42, steps: 9 },
+  { dpr: 2, fire: 1.2, light: 0.5, steps: 11 },
+  { dpr: 2.5, fire: 1.4, light: 0.55, steps: 13 },
+];
+const UNITS = { uNoise: 0, uLight: 1, uOcc: 2, uPrev: 3, uFire: 3, uBg: 4, uRelief: 5, uAtlas: 6 };
+const MARGIN = 14;                                // запас рисунка на тряску
+
+export function createRenderer(canvas) {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  if (!gl) throw new Error('WebGL2 недоступен');
+  let G = null, lost = false, box = 'kitchen', shown = '', level = 3, auto = true, slowT = 0, frames = 0, fade = 0, dirty = true;
+  let cssW = 1, cssH = 1, dpr = 1, s = 1, ox = 0, oy = 0;
+  const shelf = new Map();                        // готовые столы: id -> { tex, rect, scale }
+  const wind = new Float32Array(16), push = new Float32Array(16);
+
+  // Пачки и всё, чем пользуются cast и fx
+  const R = {
+    gl, time: 0, now: 0, calm: false, day: 0, pull: 0, fade: 1, frost: 0, gustX: 0, gustY: 0, view: new Float32Array([0, 0, W, H]),
+    light(x, y, r, i, a, b, c, sh) { if (i <= 0.004) return; const B = G.lights, o = B.next(); if (o < 0) return; const d = B.data; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = i; d[o + 4] = a; d[o + 5] = b; d[o + 6] = c; d[o + 7] = sh; },
+    occ(x, y, r, k) { const B = G.occs, o = B.next(); if (o < 0) return; const d = B.data; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = k; },
+    splat(x, y, r, i, a, b, c, smoke) { const B = G.splats, o = B.next(); if (o < 0) return; const d = B.data; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = i; d[o + 4] = a; d[o + 5] = b; d[o + 6] = c; d[o + 7] = smoke; },
+    flame(x, y, size, lean, a, b, c, al, seed, stretch, heat, blue) { const B = G.flames, o = B.next(); if (o < 0) return; const d = B.data; d[o] = x; d[o + 1] = y; d[o + 2] = size; d[o + 3] = lean; d[o + 4] = a; d[o + 5] = b; d[o + 6] = c; d[o + 7] = al; d[o + 8] = seed; d[o + 9] = stretch; d[o + 10] = heat; d[o + 11] = blue; },
+    shape(top, x, y, hw, hh, rot, type, p, q, a, b, c, al) { if (al <= 0.003) return; const B = top ? G.high : G.low, o = B.next(); if (o < 0) return; const d = B.data; d[o] = x; d[o + 1] = y; d[o + 2] = hw; d[o + 3] = hh; d[o + 4] = rot; d[o + 5] = type; d[o + 6] = p; d[o + 7] = q; d[o + 8] = a; d[o + 9] = b; d[o + 10] = c; d[o + 11] = al; },
+    // cu0..cv1: часть клетки (0..1); свеча и древко укорачиваются обрезкой
+    spr(x, y, hw, hh, rot, al, burn, wob, cell, ink, rim, glow, seed, lit, cu0 = 0, cv0 = 0, cu1 = 1, cv1 = 1) {
+      const B = G.sprites, o = B.next(); if (o < 0 || al <= 0) return;
+      const d = B.data, u = cell * 4, U = UV[u], V = UV[u + 1], DU = UV[u + 2] - U, DV = UV[u + 3] - V, p = ink.c1, q = ink.c2, e = ink.c3;
+      d[o] = x; d[o + 1] = y; d[o + 2] = hw; d[o + 3] = hh; d[o + 4] = rot; d[o + 5] = al; d[o + 6] = burn; d[o + 7] = wob;
+      d[o + 8] = U + DU * cu0; d[o + 9] = V + DV * cv0; d[o + 10] = U + DU * cu1; d[o + 11] = V + DV * cv1;
+      d[o + 12] = p[0]; d[o + 13] = p[1]; d[o + 14] = p[2]; d[o + 15] = lit; d[o + 16] = q[0]; d[o + 17] = q[1]; d[o + 18] = q[2]; d[o + 19] = rim;
+      d[o + 20] = e[0] * glow; d[o + 21] = e[1] * glow; d[o + 22] = e[2] * glow; d[o + 23] = seed;
+    },
+    foeR: k => (FOES[k] ? FOES[k].r : 11),
+    get glow() { return G.glow; },
+  };
+  R.fx = new Fx(R); R.cast = new Cast(R);
+
+  function init() {
+    const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+    const P = {
+      occ: program(gl, S.DISC_V, S.OCC_F), light: program(gl, S.DISC_V, S.LIGHT_F), splat: program(gl, S.DISC_V, S.SPLAT_F), fire: program(gl, S.FULL_V, S.FIRE_F), bg: program(gl, S.FULL_V, S.BG_F),
+      show: program(gl, S.FULL_V, S.SHOW_F), sprite: program(gl, S.SPRITE_V, S.SPRITE_F), flame: program(gl, S.FLAME_V, S.FLAME_F), ribbon: program(gl, S.RIBBON_V, S.RIBBON_F), shape: program(gl, S.SHAPE_V, S.SHAPE_F),
+    };
+    for (const k in P) { gl.useProgram(P[k].p); for (const u in P[k].u) if (u in UNITS) gl.uniform1i(P[k].u[u], UNITS[u]); }
+    const n = noiseTile();
+    G = {
+      quad, half, P, empty: gl.createVertexArray(),
+      occs: new Batch(gl, quad, 2, 160), lights: new Batch(gl, quad, 2, 700), splats: new Batch(gl, quad, 2, 900), flames: new Batch(gl, quad, 3, 200),
+      low: new Batch(gl, quad, 3, 700), high: new Batch(gl, quad, 3, 2700), sprites: new Batch(gl, quad, 6, 420), glow: new Strip(gl, 14000),
+      noise: texture(gl, { w: n.size, h: n.size, data: n.data, wrap: gl.REPEAT, mip: true }),
+      atlasCanvas: buildAtlas(box), atlasBox: box, atlas: null, relief: null, occT: null, lightT: null, fire: [], bg: null,
+    };
+    G.atlas = texture(gl, { src: G.atlasCanvas, mip: true, premul: true });
+    shelf.clear(); shown = ''; dirty = true; sizes();
+  }
+
+  function sizes() {                              // холст и вспомогательные буферы под текущий размер и качество
+    const q = LEVELS[level], r = canvas.getBoundingClientRect(); cssW = Math.max(1, r.width); cssH = Math.max(1, r.height);
+    dpr = Math.min(q.dpr, globalThis.devicePixelRatio || 1); dpr = Math.min(dpr, Math.sqrt(4.2e6 / (cssW * cssH)));
+    const w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    s = Math.min(cssW / W, cssH / H); ox = (cssW - W * s) / 2; oy = (cssH - H * s) / 2;
+    R.view[0] = -ox / s; R.view[1] = -oy / s; R.view[2] = cssW / s; R.view[3] = cssH / s;
+    if (!G) return;
+    for (const t of [G.occT, G.lightT, ...G.fire]) if (t) t.free();
+    const cap = (k, max) => { const a = R.view[2] * R.view[3] * k * k; return a > max ? k * Math.sqrt(max / a) : k; };
+    const lk = cap(q.light, 260000), fk = cap(q.fire, 900000), T = k => [Math.max(8, Math.round(R.view[2] * k)), Math.max(8, Math.round(R.view[3] * k))];
+    G.occT = target(gl, ...T(lk), false); G.lightT = target(gl, ...T(lk), G.half); G.fire = [target(gl, ...T(fk), G.half), target(gl, ...T(fk), G.half)];
+    if (G.half && !G.fire[0].ok) { G.half = false; return sizes(); }
+    dirty = true;
+  }
+
+  // Стол текущего мира: берётся с полки или рисуется заново. Полка держит три последних.
+  function table() {
+    const want = Math.min(s * Math.min(2.5, globalThis.devicePixelRatio || 1), Math.sqrt(3.4e6 / ((R.view[2] + 2 * MARGIN) * (R.view[3] + 2 * MARGIN))));
+    let t = shelf.get(box);
+    if (t && (Math.abs(t.scale / want - 1) > 0.12 || Math.abs(t.rect[2] - R.view[2] - 2 * MARGIN) > 1 || Math.abs(t.rect[3] - R.view[3] - 2 * MARGIN) > 1)) { gl.deleteTexture(t.tex); gl.deleteTexture(t.relief); shelf.delete(box); t = null; }
+    if (!t) {
+      const x = R.view[0] - MARGIN, y = R.view[1] - MARGIN, w = R.view[2] + 2 * MARGIN, h = R.view[3] + 2 * MARGIN, c = paintWorld(box, x, y, w, h, want);
+      t = { tex: texture(gl, { src: c }), relief: texture(gl, { src: paintRelief(box), wrap: gl.REPEAT, mip: true }), rect: new Float32Array([x, y, c.width / want, c.height / want]), scale: want };
+      c.width = c.height = 0;
+    }
+    shelf.delete(box); shelf.set(box, t);
+    if (shelf.size > 3) { const [k, o] = shelf.entries().next().value; gl.deleteTexture(o.tex); gl.deleteTexture(o.relief); shelf.delete(k); }
+    if (G.atlasBox !== box) {
+      const g = G.atlasCanvas.getContext('2d'); g.clearRect(0, A / 2, A, A / 2); drawBossCells(g, box); G.atlasBox = box;
+      gl.bindTexture(gl.TEXTURE_2D, G.atlas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, G.atlasCanvas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D);
+    }
+    G.bg = t; shown = box; dirty = false;
+  }
+
+  function use(p, sx, sy) { gl.useProgram(p.p); gl.uniform4fv(p.u.uView, R.view); if (p.u.uTime) gl.uniform1f(p.u.uTime, R.time % 3600); if (p.u.uShake) gl.uniform2f(p.u.uShake, sx, sy); if (p.u.uLs) gl.uniform2f(p.u.uLs, 1 / G.lightT.w, 1 / G.lightT.h); return p.u; }
+  const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
+  const into = t => { gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.f : null); gl.viewport(0, 0, t ? t.w : canvas.width, t ? t.h : canvas.height); };
+  const full = () => { gl.bindVertexArray(G.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+
+  function passes(dt, run) {
+    const w = WORLDS[shown] || WORLDS.kitchen, q = LEVELS[level], P = G.P, f = R.fx;
+    const amp = f.quake, sx = Math.sin(R.time * 61) * amp * 0.5, sy = Math.sin(R.time * 47 + 1) * amp * 0.5;
+    for (let i = 0; i < 7; i++) bind(i, null);
+    bind(0, G.noise);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    into(G.occT); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); use(P.occ, 0, 0); G.occs.draw();
+    into(G.lightT); gl.clear(gl.COLOR_BUFFER_BIT); bind(2, G.occT.t); let u = use(P.light, 0, 0); gl.uniform1i(u.uSteps, q.steps); G.lights.draw();
+    if (dt > 0) {
+      const hz = run && run.hazards; wind.fill(0); let n = 0;
+      if (hz && R.cast.mode === 'burn') for (let i = 0; i < hz.length && n < 4; i++) if (hz[i].kind === 'draft') { wind[n * 4] = hz[i].y; wind[n * 4 + 1] = hz[i].r; wind[n * 4 + 2] = (hz[i].dir || 1) * (hz[i].wait > 0 ? 60 : 560); n++; }
+      for (let i = 0; i < 4; i++) { const o = i * 5, d = f.pushes.d; push[i * 4] = d[o]; push[i * 4 + 1] = d[o + 1]; push[i * 4 + 2] = d[o + 2]; push[i * 4 + 3] = d[o + 3] * d[o + 4] * d[o + 4]; }
+      const [a, b] = G.fire; into(b); gl.disable(gl.BLEND); bind(3, a.t); u = use(P.fire, 0, 0);
+      gl.uniform1f(u.uDt, Math.min(dt, 0.034)); gl.uniform1f(u.uCool, 2.1); gl.uniform1f(u.uPull, R.pull); gl.uniform2f(u.uGust, R.gustX, R.gustY); gl.uniform4fv(u.uWind, wind); gl.uniform4fv(u.uPush, push); full();
+      gl.enable(gl.BLEND); use(P.splat, 0, 0); G.splats.draw(); G.fire[0] = b; G.fire[1] = a;
+    }
+    into(null); gl.disable(gl.BLEND); bind(1, G.lightT.t); bind(4, G.bg.tex); bind(5, G.bg.relief); bind(6, G.atlas); bind(3, G.fire[0].t); bind(2, null);
+    u = use(P.bg, sx, sy); gl.uniform4fv(u.uBgRect, G.bg.rect); gl.uniform4f(u.uGrade, w.tile, w.bump, 0, 0); gl.uniform3fv(u.uNight, w.night); gl.uniform1f(u.uDay, R.day); gl.uniform1f(u.uHaze, w.haze ?? 0.06); full();
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    use(P.shape, sx, sy); G.low.draw();
+    use(P.ribbon, sx, sy); G.glow.draw();
+    use(P.sprite, sx, sy); G.sprites.draw();
+    u = use(P.show, sx, sy); gl.uniform2f(u.uFs, 1 / G.fire[0].w, 1 / G.fire[0].h); full();
+    use(P.flame, sx, sy); G.flames.draw();
+    use(P.shape, sx, sy); G.high.draw();
+    gl.bindVertexArray(null);
+  }
+
+  // Сам снижает качество, если кадры не успевают, и осторожно пробует вернуть его.
+  function adapt(real) {
+    if (!auto || real <= 0 || real > 0.2) return;
+    frames++; slowT += (real - slowT) * 0.05;
+    if (frames < 50) return;
+    if (slowT > 0.0205 && level > 0) { level--; frames = 0; slowT = 0.0166; sizes(); }
+  }
+
+  let stamp = 0;
+  const api = {
+    get lost() { return lost; }, get level() { return level; },
+    resize() { if (!lost) sizes(); },
+    setBox(id) { if (id !== box) { box = id; dirty = true; } },
+    toWorld(x, y) { const r = canvas.getBoundingClientRect(); return [(x - r.left - ox) / s, (y - r.top - oy) / s]; },
+    scale: () => s,
+    event(e) { if (!lost) R.fx.event(e); },
+    setQuality(q) { auto = q === 'auto'; level = q === 'low' ? 0 : 3; frames = 0; slowT = 0.016; if (G && !lost) sizes(); },
+    frame(run, view, dt) {
+      if (lost) return;
+      const t = performance.now(), real = (t - stamp) / 1000; if (stamp) adapt(real); stamp = t;
+      dt = dt > 0 ? Math.min(dt, 0.05) : 0; R.time += dt; R.calm = !!view.calm; R.now = run ? run.t : 0; R.day = 0; R.frost = 0;
+      // смена мира прячется в темноту: свет опадает, стол меняется, свет возвращается
+      if (dirty && (!shown || fade <= 0 || shown === box)) table();
+      fade = shown === box ? Math.min(1, fade + Math.max(real, 0.016) * 3.2) : Math.max(0, fade - Math.max(real, 0.016) * 7); R.fade = fade * fade;
+      G.occs.n = G.lights.n = G.splats.n = G.flames.n = G.low.n = G.high.n = G.sprites.n = G.glow.n = 0;
+      R.cast.frame(run, view, dt); R.fx.step(dt);
+      if (fade < 1) { const d = G.lights.data; for (let i = 0; i < G.lights.n; i++) d[i * 8 + 3] *= fade * fade; }
+      passes(dt, run);
+    },
+  };
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; init(); });
+  init();
+  return api;
+}
