@@ -1,6 +1,6 @@
 // Спичечные этикетки миров, снимок партии на длинной выдержке и значок приложения.
 // Всё считается в клетке 100×130; готовые оттиски хранятся, потому что снимок перерисовывается каждый кадр.
-import { canvas, circ, rect, poly, seg, star, Press, TAU } from './art-kit.js';
+import { canvas, circ, rect, poly, seg, star, walked, Press, TAU } from './art-kit.js';
 import { WORLDS } from './art-worlds.js';
 import { EMBLEMS, fire } from './art-emblems.js';
 
@@ -71,7 +71,7 @@ const LW = 50, LH = 65;
 let lamp = null, soft = null, mist = null;
 // st: шаг по точкам пути. Плакату каждая третья, маленькой этикетке хватает каждой шестой: снимок проявляется на глазах, и кадр должен успевать.
 function lens(p, len, st) {                         // точки пути в клетке этикетки: x, y, скорость
-  const n = Math.min(len, p.length >> 1), m = Math.floor((n - 1) / st) + 1, q = new Float32Array(m * 3);
+  const n = walked(p, len), m = Math.floor((n - 1) / st) + 1, q = new Float32Array(m * 3);
   for (let i = 0; i < m; i++) {
     const x = (p[i * st * 2] - 180) / 180, y = (p[i * st * 2 + 1] - 300) / 300, d = Math.hypot(x, y) || 1e-6, k = Math.pow(d, -0.24); q[i * 3] = 50 + x * k * 42; q[i * 3 + 1] = 52 + y * k * 50;
   }
@@ -96,7 +96,7 @@ const glow = (g, x, y, r, c, a) => { const s = g.createRadialGradient(x, y, 0, x
 function snapshot(g, o, W) {
   const st = W > 900 ? 3 : 6;
   if (!lamp) { lamp = canvas(LW, LH).getContext('2d'); soft = canvas(LW * 4, LH * 4).getContext('2d'); mist = canvas(100, 130).getContext('2d'); mist.lineCap = mist.lineJoin = 'round'; }
-  const list = o.paths.filter(p => p.path && Math.min(p.len, p.path.length >> 1) > 6).map(p => { const q = lens(p.path, p.len, st); return { color: p.color, q, line: thread(q) }; }), k = 1 / Math.sqrt(Math.max(1, list.length / 3));
+  const list = o.paths.filter(p => p.path && walked(p.path, p.len) > 6).map(p => { const q = lens(p.path, p.len, st); return { color: p.color, q, line: thread(q) }; }), k = 1 / Math.sqrt(Math.max(1, list.length / 3));
   // Карта света: грубая, поэтому мягкая.
   const l = lamp; l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'source-over'; l.fillStyle = '#282034'; l.fillRect(0, 0, LW, LH); l.setTransform(LW / 100, 0, 0, LH / 130, 0, 0); l.globalCompositeOperation = 'lighter'; l.lineCap = l.lineJoin = 'round';
   glow(l, 50, 52, 44, '#ffb060', 0.20);

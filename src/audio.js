@@ -1,18 +1,19 @@
 // Звук: оркестр из слоёв, привязанный к петле, шумы игры, зал и ограничитель.
 // Отсчёты готовит music.js в рабочем потоке, здесь только сведение. Контекст появляется после первого касания.
-import { SR, LOOP_S, BAR, LAYERS, BOSS, PAN, HALL, GLASS, SFX, ladder, render } from './music.js';
+import { SR, LOOP_S, BAR, LAYERS, BOSS, PAN, HALL, GLASS, SFX, ladder, root, render } from './music.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const BACK = 3;                                     // секунд музыки в запасе для перемотки
 const WIND = new Float32Array([0.9, 2.2, 3.5, 4.2, 4.1, 3.2, 1.9, 1.0]);   // как меняется скорость ленты при перемотке
-const FIRST = ['strike', 'tap', 'card', 'puff', 'flash', 'leak', 'out', 'ratchet'];
+const FIRST = ['strike', 'tap', 'card', 'puff', 'swish', 'slice', 'stab', 'flash', 'leak', 'out', 'ratchet'];
 
 // given: чужой контекст для проверки (OfflineAudioContext). В игре его нет.
 export function createAudio(given) {
   let ctx = null, G = null, stuck = 0, mode = 'title', box = 'kitchen', music = 0.7, sfx = 0.8;
   let deck = null, err = 0, pinch = 0, pass = 0, passed = 0, full = false, px = 0, py = 0, burst = 0, burstAt = 0, last = null;
-  const layers = new Array(LAYERS + 1).fill(null), shots = {}, glass = [], halls = [], ends = new Float64Array(28), cool = {};
-  let back = null, backN = 0, cur = null;
+  const layers = new Array(LAYERS + 1).fill(null), shots = {}, glass = [], halls = [], ends = new Float64Array(40), cool = {};
+  const quiet = new Int16Array(32).fill(99), stroke = new Int32Array(32).fill(-1), said = new Int16Array(32); let weary = false;   // взмахи: сколько тиков тихо, какой взмах уже прозвучал и когда
+  let back = null, backN = 0, cur = null, tape = null;   // tape: лента, которая едет назад прямо сейчас
 
   // ---------- заготовка звуков ----------
   // Очередь с важностью: чирк и шкатулка нужны сразу, прочее подождёт.
@@ -82,10 +83,10 @@ export function createAudio(given) {
   }
   function speed(r, tc = 0) { deck.p0 = where(); deck.t0 = ctx.currentTime; deck.rate = r; for (const s of deck.src) if (s) tc ? to(s.playbackRate, r, tc) : s.playbackRate.setValueAtTime(r, ctx.currentTime); }
   function reel() {                                  // лента едет назад
-    drop(0.03); if (!backN) return;
+    drop(0.03); if (!backN) return; tape = ctx.createGain(); tape.connect(G.dry); tape.connect(G.wet);
     const b = buf(back), s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + 0.005; backN = 0;
-    s.buffer = b; s.playbackRate.setValueCurveAtTime(WIND, t, 0.82); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.03); g.gain.setValueAtTime(0.9, t + 0.6); g.gain.linearRampToValueAtTime(0, t + 0.84);
-    s.connect(g); g.connect(G.dry); g.connect(G.wet); s.start(t); s.stop(t + 0.86);
+    s.buffer = b; s.playbackRate.setValueCurveAtTime(WIND, t, 0.70); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.03); g.gain.setValueAtTime(0.9, t + 0.5); g.gain.linearRampToValueAtTime(0, t + 0.72);
+    s.connect(g).connect(tape); s.start(t); s.stop(t + 0.74);
   }
 
   // ---------- шумы ----------
@@ -97,17 +98,25 @@ export function createAudio(given) {
   }
   const play = (name, g = 1, rate = 1, pan = 0, at = 0) => shot(shots[name], g, rate, pan, at);
   function note(m, g, pan = 0, at = 0) { const i = clamp(Math.round((m - GLASS[0]) / 5), 0, GLASS.length - 1); shot(glass[i], g, 2 ** ((m - GLASS[i]) / 12), pan, at); }
-  const scale = () => ladder(box, last ? Math.floor((last.t % 720) / BAR) : 0);
-  function strum(from, count, gap, g, step = 1, pan = 0) { const q = scale(); for (let i = 0; i < count; i++) note(q[clamp(from + i * step, 0, q.length - 1)], g, pan, i * gap); }
+  const bar = () => (last ? Math.floor((last.t % 720) / BAR) : 0), scale = () => ladder(box, bar());
+  function strum(from, count, gap, g, step = 1, pan = 0, at = 0) { const q = scale(); for (let i = 0; i < count; i++) note(q[clamp(from + i * step, 0, q.length - 1)], g, pan, at + i * gap); }
   const rare = (k, gap) => { const t = ctx.currentTime; if (t < (cool[k] || 0)) return false; cool[k] = t + gap; return true; };
   const ARRIVE = { snuffer: ['slam', 0.35, 0.7], queen: ['wings', 0.7, 1], owl: ['hoot', 0.6, 1], angler: ['surf', 0.7, 0.7], puppet: ['fall', 0.6, 0.8], winter: ['wind', 1, 0.8] };
   const SAY = {
     strike(e) { play('strike', 0.9); },
     kill(e, p) {
-      const t = ctx.currentTime; if (t - burstAt > 0.03) { burst = 0; burstAt = t; } if (burst > 4) return;
-      const q = scale(), n = q.length * 2 - 2, c = (Math.max(1, e.combo) - 1) % n, i = c < q.length ? c : n - c, g = e.live ? 0.42 : 0.24, at = burst++ * 0.032;
-      note(q[i] - (e.debt ? 12 : 0), g, p, at); play('puff', g * 0.9, 0.9 + (e.combo % 5) * 0.06, p, at); if (e.combo > 9 && e.live) note(q[i] + 12, g * 0.3, -p, at + 0.05);
+      const t = ctx.currentTime; if (t - burstAt > 0.03) { burst = 0; burstAt = t; } if (burst > (e.slash ? 7 : 4)) return;
+      const q = scale(), n = q.length * 2 - 2, c = (Math.max(1, e.combo) - 1) % n, i = c < q.length ? c : n - c, g = (e.live ? 0.42 : 0.24) * (e.slash ? 1.12 : 1), at = burst++ * 0.032;
+      note(q[i] - (e.debt ? 12 : 0), g, p, at); if (e.combo > 9 && e.live) note(q[i] + 12, g * 0.3, -p, at + 0.05);
+      if (e.slash) play('slice', e.live ? 0.55 : 0.16, 0.92 + (e.combo % 5) * 0.07, p, at); else play('puff', g * 0.9, 0.9 + (e.combo % 5) * 0.06, p, at);
+      if (e.slash && e.live) pinch ||= t + 0.1;
     },
+    // Росчерк срубил ряд: удар оркестра в басу текущего аккорда и бег вверх, тем длиннее, чем длиннее ряд.
+    cut(e, p) {
+      const k = Math.min(1, (e.n - 2) / 6); if (!e.live) { if (rare('cut', 0.15)) strum(2, 3, 0.03, 0.09 + 0.05 * k, 1, p); return; }
+      play('stab', 0.36 + 0.28 * k, 2 ** ((root(box, bar()) - 57) / 12), p * 0.3); strum(3, 4 + Math.round(3 * k), 0.03, 0.22 + 0.10 * k, 1, p, 0.03); if (e.n > 6) play('flash', 0.22, 1.3, p); duck(0.62, 0.12); pinch = ctx.currentTime + 0.13;
+    },
+    hit(e, p) { if (rare(e.live ? 'hit' : 'hits', 0.07)) { play('clunk', e.live ? 0.42 : 0.13, 1.35 + Math.random() * 0.25, p); if (e.live) play('slice', 0.25, 1.3, p); } },
     flash(e, p) {                                    // своя вспышка громкая, чужие звенят
       const w = 0.35 + 0.65 * (e.power || 0);
       if (e.live) { play('flash', 0.75 * w, 1.12 - w * 0.2, p * 0.6); strum(2, 6, 0.026, 0.30 * w, 1, p); duck(0.45, 0.16); pinch = ctx.currentTime + 0.12; }
@@ -128,6 +137,15 @@ export function createAudio(given) {
     won() { if (deck) { speed(0.45, 0.35); drop(0.8); } play('chord', 1); play('clap', 0.6, 1, 0, 0.3); const q = ladder(box, 0); for (let i = 0; i < 9; i++) note(q[i], 0.32, 0, i * 0.085); },
     lost() { if (deck) { speed(0.1, 0.4); drop(1.2); } play('leak', 1, 0.7); play('out', 0.9, 0.7, 0, 0.1); },
   };
+  // Взмахи: свой рассекает воздух, прошлые шуршат вдали. Запас кончился: огонь выдохся; вернулся: тихий звон.
+  function swing(run) {
+    for (let i = 0; i < run.flames.length; i++) {
+      const f = run.flames[i], k = i & 31, v = f.on ? f.slash || 0 : 0, mine = f === run.live; if (v < 0.25) { if (quiet[k] < 99) quiet[k]++; continue; }
+      if ((quiet[k] > 4 || f.stroke !== stroke[k]) && Math.abs(run.t - said[k]) > 6) { stroke[k] = f.stroke; said[k] = run.t; if (mine || rare('swish', 0.09)) play('swish', mine ? 0.42 + 0.26 * v : 0.06, 0.92 + 0.34 * v + Math.random() * 0.12, clamp((f.x - 180) / 230, -0.75, 0.75)); }
+      quiet[k] = 0;
+    }
+    const f = run.live, tired = !!(f && f.on && run.tired); if (tired !== weary) { weary = tired; if (tired) play('out', 0.26, 1.75); else if (f && f.on) { const q = scale(); note(q[5], 0.12); note(q[7], 0.12, 0, 0.07); } }
+  }
   const WARN = { drop: ['drop', 0.20, 1.35], draft: ['wind', 0.55, 1.5], frost: ['frost', 0.5, 1], wave: ['surf', 0.7, 1.15], spot: ['clunk', 0.45, 0.9] };
 
   // Последние секунды петли заранее складываются задом наперёд, по слою за тик, чтобы перемотка началась без заминки.
@@ -136,12 +154,12 @@ export function createAudio(given) {
     if (backN < deck.k && layers[backN]) { const d = layers[backN++].getChannelData(0), n = d.length - 1; for (let j = 0; j < back.length; j++) back[j] += d[n - j]; }
   }
   function sync(run) {
-    const base = run.phase === 'after' ? 3 : 1, want = run.t / 60 + clamp(ctx.outputLatency || 0, 0, 0.25), k = Math.min(LAYERS, run.n + 1), boss = !!(run.boss && !run.boss.dead);
+    const base = run.phase === 'after' ? 3 : 1, want = run.t / 60 + clamp(ctx.outputLatency || 0, 0, 0.25), k = Math.min(LAYERS, 1 + Math.round(run.n * (LAYERS - 1) / Math.max(1, (run.loops || 10) - 1))), boss = !!(run.boss && !run.boss.dead);
     if (!deck || deck.kind !== 'burn') { cue('burn', k, want, { boss, fade: 0.06, rate: base }); return; }
     if (boss !== deck.boss) { deck.boss = boss; if (boss) join(BOSS, 1.2); else leave(BOSS, 0.6); }
     if (base !== deck.base) { deck.base = base; speed(base); err = 0; volume(); return; }
     const off = where() - want; err += (off - err) * 0.08;
-    if (pinch && ctx.currentTime > pinch) { pinch = 0; if (Math.abs(off) > 0.03) { cue('burn', k, want, { boss, rate: base }); return; } }   // время на вспышке вязло, музыка догоняет под грохот
+    if (pinch && ctx.currentTime > pinch) { pinch = 0; if (Math.abs(off) > 0.045) { cue('burn', k, want, { boss, rate: base }); return; } }   // время на вспышке вязло, музыка догоняет под грохот
     if (Math.abs(err) > 0.11) cue('burn', k, want, { boss, rate: base });
     else if (run.t % 30 === 0) { const r = base * (1 - clamp(err * 0.3, -0.012, 0.012)); if (Math.abs(r - deck.rate) > 0.0015) speed(r); }
   }
@@ -168,17 +186,17 @@ export function createAudio(given) {
     tick(run) {
       last = run; if (run.box && run.box.id !== box) A.setBox(run.box.id); if (!full) { full = true; orchestra(true); }
       if (!ctx || mode !== 'burn') return;
-      sync(run); wind(run);
+      sync(run); wind(run); swing(run);
       for (const h of run.hazards) if (h.wait === h.wait0 - 2) { const w = WARN[h.kind]; if (w && rare(w[0], 0.12)) play(w[0], h.r < 30 && h.kind === 'frost' ? 0.2 : w[1], w[2], clamp((h.x - 180) / 230, -0.7, 0.7)); }
       if (run.candle <= 3 && run.t % 60 === 0) play('heart', run.candle <= 1 ? 0.6 : 0.32);
       if (run.t % 5 === 0) { const f = run.live, on = f && f.on, v = on ? Math.hypot(f.x - px, f.y - py) / 5 : 0; if (on) { px = f.x; py = f.y; } fire(on ? 0.035 + Math.min(5, v) * 0.018 + (f.home ? 0 : 0.012) : 0.005); }
     },
     mode(name, again) {
       if (name === mode && !again) return; const was = mode; mode = name; if (name !== 'title' && !full) { full = true; orchestra(true); } if (!ctx) return;
-      if (name !== 'burn') fire(0);
+      if (name !== 'burn') fire(0); if (was === 'rewind' && tape) { to(tape.gain, 0, name === 'burn' ? 0.02 : 0.06); tape = null; }   // чиркнули раньше: лента обрывается
       if (name === 'title') { pass = 0; passed = 0; cue('title', 1, 0, { fade: 0.4 }); }
       else if (name === 'choose') cue('choose', 1, 0, { fade: was === 'rewind' ? 0.12 : 0.3 });
-      else if (name === 'rewind') { reel(); play('ratchet', 0.55); play('whoosh', 0.35, 0.8); }
+      else if (name === 'rewind') { reel(); play('ratchet', 0.55, 1.2); play('whoosh', 0.35, 0.9); }
       else if (name === 'pause') drop(0.15);
       volume();
     },

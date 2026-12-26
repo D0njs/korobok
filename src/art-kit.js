@@ -7,6 +7,8 @@ export const TAU = Math.PI * 2;
 // Те же рисунки готовит и отдельный поток (art.js): там нет document, а рисовать лучше процессором, чтобы не занимать видеокарту.
 export const SOFT = globalThis.document ? {} : { willReadFrequently: true };
 export const canvas = (w, h) => { w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h)); return globalThis.document ? Object.assign(document.createElement('canvas'), { width: w, height: h }) : new OffscreenCanvas(w, h); };
+// Сколько точек пути записано: если партия кончилась посреди петли, хвост пути ещё пуст (0, 0), а на поле таких точек не бывает.
+export const walked = (P, len) => { let n = Math.min(len, P.length >> 1); while (n > 1 && !P[n * 2 - 2] && !P[n * 2 - 1]) n--; return n; };
 export const hex = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 
 // ---------- контуры (Path2D) ----------

@@ -10,13 +10,13 @@ import { serve } from './serve.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = join(root, 'shots'); mkdirSync(out, { recursive: true });
 const args = process.argv.slice(2), opt = {};
-for (const a of args.filter(a => a.startsWith('--'))) { const [k, v] = a.slice(2).split('='); opt[k] = v ?? true; }
+for (const a of args.filter(a => a.startsWith('--'))) { const i = a.indexOf('='); opt[a.slice(2, i < 0 ? undefined : i)] = i < 0 || a.slice(i + 1); }
 const what = args.filter(a => !a.startsWith('--'));
 
 const boxes = ['kitchen', 'attic', 'forest', 'sea', 'theatre', 'blizzard'];
 export const SCENES = {
-  title: 'mode=title', choose: 'mode=choose&loop=4', burn1: 'loop=0&t=300', burn5: 'loop=5&t=420', burn11: 'loop=11&t=400',
-  flash: 'loop=6&flash=1', rewind: 'loop=7&mode=rewind&rewind=0.45', won: 'mode=won&loop=8', lost: 'mode=lost&loop=6',
+  title: 'mode=title', choose: 'mode=choose&loop=4', burn1: 'loop=0&t=300', burn5: 'loop=5&t=420', burn10: 'loop=9&t=400',
+  slash: 'loop=2&slash=2&seed=8', cut: 'loop=3&cut=2&least=3&seed=13&box=attic', flash: 'loop=6&flash=1', rewind: 'loop=7&mode=rewind&rewind=0.45', won: 'mode=won&loop=8', lost: 'mode=lost&loop=6',
   cast: 'view=cast', hazards: 'box=theatre&loop=2&t=200&zoo=1', labels: 'view=labels', snaps: 'view=snaps', icons: 'view=icons', world: 'view=world',
 };
 for (const b of boxes) {

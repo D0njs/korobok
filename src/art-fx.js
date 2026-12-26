@@ -1,7 +1,7 @@
 // Искры, пепел, пар, вспышки и всё, что случается по событиям ядра. Частицы лежат в плоских массивах.
 import { CX, CY, W, H, LOOP } from './sim.js';
 import { foeCell, SPAN } from './art.js';
-import { FLIP } from './art-foes.js';
+import { FLIP, TURN } from './art-foes.js';
 import { INKS } from './art-cast.js';
 import { matchInk } from './art-match.js';
 import { poseBoss } from './art-boss.js';
@@ -9,6 +9,7 @@ import { poseBoss } from './art-boss.js';
 const N = 2000, sin = Math.sin, cos = Math.cos, TAU = Math.PI * 2;
 const SPARK = 1, GLOW = 0, ASH = 2, SMOKE = 3, MOTE = 13, DROP = 14, GLINT = 5;
 const F = 13;                                     // x y vx vy life max size type r g b drag grav
+const C = 14, HALF = 0.62, WHOLE = 0.52;          // останки: x y r осталось длит зеркало зерно кадр угол разрез vx vy вращение запас
 const pool = (n, k) => { const d = new Float32Array(n * k); return { d, n, k, i: 0, add() { const o = this.i * k; this.i = (this.i + 1) % n; return o; } }; };
 
 export class Fx {
@@ -16,14 +17,14 @@ export class Fx {
     this.R = R; this.seed = 7;
     this.p = pool(N, F);
     this.pops = pool(32, 9);                      // свет: x y r сила rgb t длит
-    this.rings = pool(32, 11); this.top = 1;      // x y r t длит вид a rgb слой (0: под тенями)
-    this.ghosts = pool(48, 8); this.kinds = new Array(48).fill('mote'); this.sets = new Array(48).fill(INKS.old);
+    this.rings = pool(48, 11); this.top = 1;      // x y r t длит вид a rgb слой (0: под тенями); вид 30: черта под углом a
+    this.ghosts = pool(96, C); this.kinds = new Array(96).fill('mote'); this.sets = new Array(96).fill(INKS.old);
     this.zaps = pool(16, 9);                      // x y x2 y2 t длит rgb
-    this.pushes = pool(4, 5); this.kills = new Float32Array(600 * 3); this.killN = 0; this.quake = 0; this.loopN = -1; this.late = pool(12, 4); this.loops = pool(6, 4);
+    this.pushes = pool(4, 5); this.kills = new Float32Array(600 * 3); this.killN = 0; this.quake = 0; this.loopN = -1; this.late = pool(12, 4); this.loops = pool(6, 4); this.cuts = pool(8, 4); this.cutF = new Array(8).fill(null);   // cuts: росчерк целиком: от тика, до тика, осталось, сила
     this.bossDead = null;
   }
   r() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0; return (this.seed >>> 8) / 16777216; }
-  reset() { this.p.d.fill(0); this.pops.d.fill(0); this.rings.d.fill(0); this.ghosts.d.fill(0); this.zaps.d.fill(0); this.pushes.d.fill(0); this.late.d.fill(0); this.loops.d.fill(0); this.killN = 0; this.quake = 0; this.bossDead = null; }
+  reset() { this.p.d.fill(0); this.pops.d.fill(0); this.rings.d.fill(0); this.ghosts.d.fill(0); this.zaps.d.fill(0); this.pushes.d.fill(0); this.late.d.fill(0); this.loops.d.fill(0); this.cuts.d.fill(0); this.killN = 0; this.quake = 0; this.bossDead = null; }
 
   part(x, y, vx, vy, life, size, type, r, g, b, drag, grav) {
     const o = this.p.add(), d = this.p.d;
@@ -37,23 +38,52 @@ export class Fx {
   drop(x, y, vx, vy, size, life, r, g, b) { this.part(x, y, vx, vy, life, size, DROP, r, g, b, 0.2, 150); }
   glint(x, y, size, c) { this.part(x, y, 0, 0, 0.42, size, GLINT, c[0], c[1], c[2], 0, 0); }
   pop(x, y, r, i, c, dur) { const o = this.pops.add(), d = this.pops.d; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = i; d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2]; d[o + 7] = dur; d[o + 8] = dur; }
-  ring(x, y, r, dur, type, a, c, k = 1) { const o = this.rings.add(), d = this.rings.d; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = 0; d[o + 4] = dur; d[o + 5] = type; d[o + 6] = a; d[o + 7] = c[0] * k; d[o + 8] = c[1] * k; d[o + 9] = c[2] * k; d[o + 10] = this.top; }
+  ring(x, y, r, dur, type, a, c, k = 1) { if (this.R.calm) k *= 0.22; const o = this.rings.add(), d = this.rings.d; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = 0; d[o + 4] = dur; d[o + 5] = type; d[o + 6] = a; d[o + 7] = c[0] * k; d[o + 8] = c[1] * k; d[o + 9] = c[2] * k; d[o + 10] = this.top; }
   zap(x, y, x2, y2, dur, c) { const o = this.zaps.add(), d = this.zaps.d; d[o] = x; d[o + 1] = y; d[o + 2] = x2; d[o + 3] = y2; d[o + 4] = d[o + 5] = dur; d[o + 6] = c[0]; d[o + 7] = c[1]; d[o + 8] = c[2]; }
   push(x, y, r, v) { const o = this.pushes.add(), d = this.pushes.d; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = v; d[o + 4] = 1; }
   burst(x, y, n, v, size, life, c) { for (let i = 0; i < n; i++) { const a = this.r() * TAU, q = v * (0.35 + this.r() * 0.75); this.spark(x, y, cos(a) * q, sin(a) * q, size, life, c[0], c[1], c[2]); } }
   dust(x, y, r) { this.ring(x, y, r * 1.25, 0.32, 4, 0.16, DUST); this.pop(x, y, r * 2.4, 0.6, DUST, 0.28); this.burst(x, y, 9, r * 4, 1.2, 0.35, DUST); for (let k = 0; k < 4; k++) this.puff(x, y, (this.r() - 0.5) * 90, (this.r() - 0.5) * 90, 10, 0.7, 0.5, 0.9, 0.75, 0.5); }
   firework(x, y) { const c = GOLDS[this.r() * GOLDS.length | 0]; this.burst(x, y, 26, 150, 1.5, 0.7, c); this.ring(x, y, 34, 0.5, 5, 0, c); this.pop(x, y, 120, 0.7, c, 0.5); }
 
+  // Останки тени. nx, ny: сторона разреза (0, 0: тень сгорает целиком), vx, vy и spin: куда летит половина.
+  corpse(e, r, seed, frame, nx, ny, vx, vy, spin) {
+    const o = this.ghosts.add(), d = this.ghosts.d, rot = TURN[e.kind] ? Math.atan2(CY - e.y, CX - e.x) + Math.PI / 2 : 0, flip = e.x > CX + 2 && FLIP[e.kind] ? -1 : 1, c = cos(rot), s = sin(rot);
+    d[o] = e.x; d[o + 1] = e.y; d[o + 2] = r; d[o + 3] = d[o + 4] = nx || ny ? HALF : WHOLE; d[o + 5] = flip; d[o + 6] = seed; d[o + 7] = frame; d[o + 8] = rot;
+    d[o + 9] = nx || ny ? Math.atan2(ny * c - nx * s, (nx * c + ny * s) * flip) - 2 * TAU : 0; d[o + 10] = vx; d[o + 11] = vy; d[o + 12] = spin;
+    this.kinds[o / C] = e.kind; this.sets[o / C] = e.debt ? INKS.debt : INKS.old;
+  }
+
   event(e) {
     const calm = this.R.calm, m = calm ? 0.35 : 1;
     switch (e.type) {
       case 'kill': {
-        const p = Math.max(0, Math.min(1, 1 - (Math.hypot(e.x - CX, e.y - CY) - 48) / 230)), foe = this.R.foeR(e.kind) * (0.94 + 0.36 * p), o = this.ghosts.add(), d = this.ghosts.d, i = o / 8;
-        d[o] = e.x; d[o + 1] = e.y; d[o + 2] = foe; d[o + 3] = 0.52; d[o + 4] = e.x > CX + 2 && FLIP[e.kind] ? -1 : 1; d[o + 5] = this.r(); d[o + 6] = Math.floor(this.r() * 4);
-        this.kinds[i] = e.kind; this.sets[i] = e.debt ? INKS.debt : INKS.old;
-        this.burst(e.x, e.y, 7 + Math.min(12, e.combo || 0), 130, 1.4, 0.42, FIRE); for (let k = 0; k < 5; k++) this.ash(e.x, e.y, 70);
-        this.pop(e.x, e.y, 92, 0.85, FIRE, 0.30); this.ring(e.x, e.y, foe * 2.1, 0.26, 4, 0.10, FIRE);
+        const p = Math.max(0, Math.min(1, 1 - (Math.hypot(e.x - CX, e.y - CY) - 48) / 230)), foe = this.R.foeR(e.kind) * 1.35 * (0.94 + 0.36 * p), seed = this.r(), frame = Math.floor(this.r() * 4), own = e.live ? 1 : 0.6;
+        if (e.slash) {                             // разрублена: половины летят по ходу удара и расходятся, края раскалены
+          const v = 70 + this.r() * 70, w = 46 + this.r() * 34, q = 0.8 + this.r() * 1.6;
+          this.corpse(e, foe, seed, frame, -e.vy, e.vx, e.vx * v - e.vy * w, e.vy * v + e.vx * w, q); this.corpse(e, foe, seed, frame, e.vy, -e.vx, e.vx * v * 0.7 + e.vy * w, e.vy * v * 0.7 - e.vx * w, -q);
+          this.ring(e.x, e.y, foe * (e.live ? 3.6 : 2.6), 0.18, 30, Math.atan2(e.vy, e.vx), PALE);
+          for (let k = 0; k < 12 * own; k++) { const a = Math.atan2(e.vy, e.vx) + (this.r() - 0.5) * 1.1, z = 90 + this.r() * 260; this.spark(e.x, e.y, cos(a) * z, sin(a) * z, 1.5, 0.4, 1, 0.72, 0.30); }
+        } else { this.corpse(e, foe, seed, frame, 0, 0, 0, -13, 0); this.burst(e.x, e.y, 6 + Math.min(8, e.combo || 0) * own, 130, 1.4, 0.42, FIRE); }
+        for (let k = 0; k < 4 * own; k++) this.ash(e.x, e.y, 70);
+        this.pop(e.x, e.y, 92, 0.85 * own, FIRE, 0.30); this.ring(e.x, e.y, foe * 1.9, 0.26, 4, 0.10, FIRE, own);
         const K = (this.killN % 600) * 3; this.kills[K] = this.R.now; this.kills[K + 1] = e.x; this.kills[K + 2] = e.y; this.killN++;
+        break;
+      }
+      case 'hit': {                                // удар, который не убил: искры о броню
+        const a0 = Math.atan2(e.vy, e.vx), n = e.live ? 14 : 5;
+        for (let k = 0; k < n; k++) { const a = a0 + Math.PI + (this.r() - 0.5) * 2.4, z = 80 + this.r() * 220; this.spark(e.x - e.vx * 8, e.y - e.vy * 8, cos(a) * z, sin(a) * z, 1.4, 0.32, 1, 0.95, 0.8); }
+        this.ring(e.x, e.y, e.live ? 24 : 15, 0.22, 5, 8, PALE); this.pop(e.x, e.y, 90, e.live ? 1 : 0.5, PALE, 0.2); if (e.live) this.quake = Math.max(this.quake, 2.5 * m); break;
+      }
+      case 'cut': {                                // росчерк удался: весь его след вспыхивает ещё раз
+        const run = this.R.cast.run, last = run ? run.t - 1 : 0; let f = null; if (run && last > 0) for (let i = 0; i < run.flames.length; i++) { const g = run.flames[i]; if (g.x === e.x && g.y === e.y) f = g; } if (!f) break;
+        const P = f.path, big = Math.min(1, e.n / 7), K = this.R.cast, end = Math.min(last, f.len - 1); let b = end, a, vx = 0, vy = 0;
+        while (b > end - 6 && K.pace(P, b, end) < 5) b--;
+        for (a = b; a > 0 && b - a < 44; a--) { if (K.pace(P, a, end) < 5 || K.VX * vx + K.VY * vy < 0) break; vx = K.VX; vy = K.VY; }
+        if (b - a < 2) break;
+        const o = this.cuts.add(), d = this.cuts.d; d[o] = a; d[o + 1] = b; d[o + 2] = 0.42; d[o + 3] = (e.live ? 1 + big * 0.5 : 0.55) * (calm ? 0.6 : 1); this.cutF[o / 4] = f;
+        if (!e.live) break;
+        this.quake = Math.max(this.quake, (3 + 4 * big) * m); this.ring(e.x, e.y, 30 + 26 * big, 0.36, 5, 9 + Math.min(8, e.n), GOLD); this.ring(e.x, e.y, 60 + 50 * big, 0.42, 4, 0.08, SUN); this.pop(e.x, e.y, 240, (0.9 + big) * (calm ? 0.45 : 1), SUN, 0.45); this.push(e.x, e.y, 90, 380);
+        for (let i = a; i <= b; i++) for (let k = 0; k < 3; k++) { const q = (this.r() - 0.5) * 260; this.spark(P[i * 2], P[i * 2 + 1], -vy * q + (this.r() - 0.5) * 60, vx * q + (this.r() - 0.5) * 60, 1.3, 0.5, 1, 0.78, 0.36); }
         break;
       }
       case 'flash': {                              // своя встреча: печатная вспышка на пол-стола; чужие вспыхивают под тенями и тише
@@ -152,14 +182,21 @@ export class Fx {
     for (let o = 0, q = this.pops.d; o < q.length; o += 9) if (q[o + 7] > 0) { q[o + 7] -= dt; const u = Math.max(0, q[o + 7] / q[o + 8]); if (u > 0) R.light(q[o], q[o + 1], q[o + 2] * (0.75 + 0.25 * u), q[o + 3] * u * u, q[o + 4], q[o + 5], q[o + 6], 0.03); }
     for (let o = 0, q = this.rings.d; o < q.length; o += 11) if (q[o + 4] > 0) {
       const u = (q[o + 3] += dt) / q[o + 4]; if (u >= 1) { q[o + 4] = 0; continue; }
+      if (q[o + 5] === 30) { R.shape(1, q[o], q[o + 1], q[o + 2] * (0.7 + 0.3 * u), 4.6 * (1 - u), q[o + 6], 0, 0, 0, q[o + 7], q[o + 8], q[o + 9], 1.3 * (1 - u)); continue; }
       const e = 1 - (1 - u) ** 3, type = q[o + 5], r = q[o + 2] * (type === 5 ? 0.55 + 0.45 * Math.min(1, e * 1.4) : 0.2 + 0.8 * e);
       const up = q[o + 10]; if (type === 5) R.shape(up, q[o], q[o + 1], r * 1.5, r * 1.5, 0, 0, 0, 0, q[o + 7], q[o + 8], q[o + 9], 0.42 * (1 - u));
       R.shape(up, q[o], q[o + 1], r, r, type === 5 ? o * 0.7 : 0, type, type === 4 ? q[o + 6] * (1 - u) + 0.02 : type === 5 ? Math.max(0, u * 1.5 - 0.35) : o * 0.1, type === 4 ? o : q[o + 6] || 9, q[o + 7], q[o + 8], q[o + 9], type === 5 ? 1 : 1 - u);
     }
-    for (let o = 0, q = this.ghosts.d; o < q.length; o += 8) if (q[o + 3] > 0) {
-      q[o + 3] -= dt; const u = 1 - Math.max(0, q[o + 3] / 0.52), i = o / 8, r = q[o + 2] * (1 + 0.12 * u); if (u >= 1) continue;
-      R.spr(q[o], q[o + 1] - u * 7, r * SPAN * q[o + 4], r * SPAN, 0, 1, 0.22 + u * 0.80, r * 0.05, foeCell(this.kinds[i], q[o + 6]), this.sets[i], 0.5, 1 - u, q[o + 5], 1);
-      if (dt > 0) { R.splat(q[o], q[o + 1], q[o + 2] * 0.9, 9 * dt * (1 - u), 1, 0.45, 0.10, dt * 2.4); if (this.r() < dt * 30) this.ember(q[o], q[o + 1], q[o + 2] * 1.6, 1, 0.55, 0.2, 1); }
+    for (let o = 0, q = this.ghosts.d; o < q.length; o += C) if (q[o + 3] > 0) {
+      q[o + 3] -= dt; const u = 1 - q[o + 3] / q[o + 4], i = o / C, r = q[o + 2], half = q[o + 9] < 0, k = Math.exp(-dt * (half ? 2.4 : 0)); if (u >= 1) { q[o + 3] = 0; continue; }
+      q[o] += q[o + 10] * dt; q[o + 1] += q[o + 11] * dt; q[o + 10] *= k; q[o + 11] *= k; q[o + 8] += q[o + 12] * dt * (1 - 0.5 * u);
+      R.spr(q[o], q[o + 1], r * SPAN * q[o + 5], r * SPAN, q[o + 8], 1, half ? 0.04 + u * u * 1.5 : 0.22 + u * 0.80, half ? q[o + 9] : r * 0.05, foeCell(this.kinds[i], q[o + 7]), this.sets[i], half ? 0.7 : 0.5, 1 - u, q[o + 6], 1);
+      if (dt > 0) { R.splat(q[o], q[o + 1], r * (half ? 0.5 : 0.9), (half ? 7 : 9) * dt * (1 - u), 1, 0.45, 0.10, dt * 2.4); if (this.r() < dt * (half ? 16 : 30)) this.ember(q[o], q[o + 1], r * 1.6, 1, 0.55, 0.2, 1); }
+    }
+    for (let o = 0, q = this.cuts.d; o < q.length; o += 4) if (q[o + 2] > 0) {
+      const u = 1 - (q[o + 2] -= dt) / 0.42, f = this.cutF[o / 4], z = q[o + 3], a = q[o], b = q[o + 1]; if (u >= 1 || !f) { this.cutF[o / 4] = null; q[o + 2] = 0; continue; }
+      R.cast.slash(f.path, a + (b - a) * u * u, b, b, 13 * z * (1 - u) * (1 - u), matchInk(f.type).rgb, 1);
+      for (let j = b; j >= a; j -= 4) R.light(f.path[j * 2], f.path[j * 2 + 1], 110, 0.55 * z * (1 - u) * (1 - u), 1, 0.85, 0.55, 0);
     }
     for (let o = 0, q = this.zaps.d; o < q.length; o += 9) if (q[o + 4] > 0) {
       const u = Math.max(0, q[o + 4] / q[o + 5]); q[o + 4] -= dt; const dx = q[o + 2] - q[o], dy = q[o + 3] - q[o + 1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;

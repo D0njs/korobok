@@ -21,8 +21,8 @@ export function createRenderer(canvas, sync = false) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('WebGL2 недоступен');
   let G = null, lost = false, box = 'kitchen', shown = '', level = 3, auto = true, slowT = 0, frames = 0, fade = 0, busy = false, stocked = false;
-  let cssW = 1, cssH = 1, dpr = 1, s = 1, ox = 0, oy = 0;
-  const shelf = new Map(), need = { w: 0, h: 0, scale: 1 };   // готовые столы: id -> { tex, relief, rect, q }; какой размер нужен сейчас
+  let cssW = 1, cssH = 1, dpr = 1, s = 1, ox = 0, oy = 0, padT = 0, padB = 0;   // padT, padB: полосы сверху и снизу, занятые панелями
+  const shelf = new Map(), need = { x: 0, y: 0, w: 0, h: 0, scale: 1 };   // готовые столы: id -> { tex, relief, rect, q }; какой размер нужен сейчас
   const wind = new Float32Array(16), push = new Float32Array(16);
 
   // Пачки и всё, чем пользуются cast и fx
@@ -43,7 +43,7 @@ export function createRenderer(canvas, sync = false) {
       d[o + 20] = e[0] * glow; d[o + 21] = e[1] * glow; d[o + 22] = e[2] * glow; d[o + 23] = seed;
     },
     foeR: k => (FOES[k] ? FOES[k].r : 11),
-    get glow() { return G.glow; },
+    get glow() { return G.glow; }, get blade() { return G.blade; },   // ленты под тенями и клинки над ними
   };
   R.fx = new Fx(R); R.cast = new Cast(R);
 
@@ -58,7 +58,7 @@ export function createRenderer(canvas, sync = false) {
     G = {
       quad, half, P, on: false, empty: gl.createVertexArray(),
       occs: new Batch(gl, quad, 2, 160), lights: new Batch(gl, quad, 2, 700), splats: new Batch(gl, quad, 2, 900), flames: new Batch(gl, quad, 3, 200),
-      low: new Batch(gl, quad, 3, 700), high: new Batch(gl, quad, 3, 2700), sprites: new Batch(gl, quad, 6, 420), glow: new Strip(gl, 14000),
+      low: new Batch(gl, quad, 3, 700), high: new Batch(gl, quad, 3, 2700), sprites: new Batch(gl, quad, 6, 420), glow: new Strip(gl, 14000), blade: new Strip(gl, 5000),
       noise: texture(gl, { w: n.size, h: n.size, data: n.data, wrap: gl.REPEAT, mip: true }),
       atlas: texture(gl, { w: A, h: A }), ready: false, boss: '', occT: null, lightT: null, fire: [], bg: null,
     };
@@ -70,7 +70,7 @@ export function createRenderer(canvas, sync = false) {
     dpr = Math.min(q.dpr, globalThis.devicePixelRatio || 1); dpr = Math.min(dpr, Math.sqrt(4.2e6 / (cssW * cssH)));
     const w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    s = Math.min(cssW / W, cssH / H); ox = (cssW - W * s) / 2; oy = (cssH - H * s) / 2;
+    const room = Math.max(cssH * 0.5, cssH - padT - padB); s = Math.min(cssW / W, room / H); ox = (cssW - W * s) / 2; oy = Math.min(padT, cssH - room) + (room - H * s) / 2;
     R.view[0] = -ox / s; R.view[1] = -oy / s; R.view[2] = cssW / s; R.view[3] = cssH / s; R.px = 1 / s;
     if (!G) return;
     for (const t of [G.occT, G.lightT, ...G.fire]) if (t) t.free();
@@ -78,7 +78,7 @@ export function createRenderer(canvas, sync = false) {
     const lk = cap(q.light, 260000), fk = cap(q.fire, 900000), T = k => [Math.max(8, Math.round(R.view[2] * k)), Math.max(8, Math.round(R.view[3] * k))];
     G.occT = target(gl, ...T(lk), false); G.lightT = target(gl, ...T(lk), G.half); G.fire = [target(gl, ...T(fk), G.half), target(gl, ...T(fk), G.half)];
     if (G.half && !G.fire[0].ok) { G.half = false; return sizes(); }
-    need.w = R.view[2] + 2 * MARGIN; need.h = R.view[3] + 2 * MARGIN; need.scale = Math.min(s * Math.min(2.5, globalThis.devicePixelRatio || 1), Math.sqrt(3.4e6 / (need.w * need.h))); stocked = false;
+    need.x = R.view[0] - MARGIN; need.y = R.view[1] - MARGIN; need.w = R.view[2] + 2 * MARGIN; need.h = R.view[3] + 2 * MARGIN; need.scale = Math.min(s * Math.min(2.5, globalThis.devicePixelRatio || 1), Math.sqrt(3.4e6 / (need.w * need.h))); stocked = false;
   }
 
   // Столы, атлас и боссов рисует художник (art.js) в отдельном потоке: экран не замирает. Нет потока: рисуем на месте.
@@ -89,7 +89,7 @@ export function createRenderer(canvas, sync = false) {
     painter.onerror = e => { e.preventDefault(); painter = null; busy = false; };
   } catch { painter = null; }
   function order(q) { if (painter) { busy = true; painter.postMessage(q); } else take(q, paintJob(q)); return true; }
-  const has = id => { const t = shelf.get(id); return !!t && Math.abs(t.q.scale / need.scale - 1) < 0.12 && Math.abs(t.q.w - need.w) < 1 && Math.abs(t.q.h - need.h) < 1; };
+  const has = id => { const t = shelf.get(id); return !!t && Math.abs(t.q.scale / need.scale - 1) < 0.12 && Math.abs(t.q.w - need.w) < 1 && Math.abs(t.q.h - need.h) < 1 && Math.abs(t.q.x - need.x) < 9 && Math.abs(t.q.y - need.y) < 9; };
   const scrap = t => { gl.deleteTexture(t.tex); gl.deleteTexture(t.relief); }, drop = id => { const t = shelf.get(id); if (t && t !== G.bg) scrap(t); shelf.delete(id); };
 
   function take(q, [c, relief]) {                  // готовая картинка от художника
@@ -105,10 +105,10 @@ export function createRenderer(canvas, sync = false) {
   // Чего не хватает прямо сейчас: атлас, стол, босс, а на заставке ещё и соседние миры, чтобы листались без ожидания.
   function stock(run, title) {
     if (!G.ready) return order({});
-    if (!has(box)) return order({ id: box, x: R.view[0] - MARGIN, y: R.view[1] - MARGIN, ...need });
+    if (!has(box)) return order({ id: box, ...need });
     const boss = run && run.boss ? run.boss.kind : (WORLDS[box] || WORLDS.kitchen).boss; if (G.boss !== boss) return order({ boss });
     if (!title || !painter || stocked) return false;
-    const i = IDS.indexOf(box); for (const id of [IDS[i + 1], IDS[i - 1]]) if (id && !has(id)) return order({ id, x: R.view[0] - MARGIN, y: R.view[1] - MARGIN, ...need });
+    const i = IDS.indexOf(box); for (const id of [IDS[i + 1], IDS[i - 1]]) if (id && !has(id)) return order({ id, ...need });
     return !(stocked = true);
   }
 
@@ -124,7 +124,12 @@ export function createRenderer(canvas, sync = false) {
     bind(0, G.noise);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     into(G.occT); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); use(P.occ, 0, 0); G.occs.draw();
-    into(G.lightT); gl.clear(gl.COLOR_BUFFER_BIT); bind(2, G.occT.t); let u = use(P.light, 0, 0); gl.uniform1i(u.uSteps, q.steps); G.lights.draw();
+    into(G.lightT);
+    if (R.calm) {                                  // спокойный режим: прошлый свет не стирается, а тает, новый наплывает; мигать нечему
+      const k = 1 - Math.exp(-dt * 5); G.occs.n = 0; R.occ(W / 2, H / 2, 4000, 1);
+      gl.blendColor(0, 0, 0, 1 - k); gl.blendFunc(gl.ZERO, gl.CONSTANT_ALPHA); use(P.occ, 0, 0); G.occs.draw(); gl.blendColor(0, 0, 0, k); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE);
+    } else gl.clear(gl.COLOR_BUFFER_BIT);
+    bind(2, G.occT.t); let u = use(P.light, 0, 0); gl.uniform1i(u.uSteps, q.steps); G.lights.draw(); gl.blendFunc(gl.ONE, gl.ONE);
     if (dt > 0) {
       const hz = run && run.hazards; wind.fill(0); let n = 0;
       if (hz && R.cast.mode === 'burn') for (let i = 0; i < hz.length && n < 4; i++) if (hz[i].kind === 'draft') { wind[n * 4] = hz[i].y; wind[n * 4 + 1] = hz[i].r; wind[n * 4 + 2] = (hz[i].dir || 1) * (hz[i].wait > 0 ? 60 : 560); n++; }
@@ -140,6 +145,7 @@ export function createRenderer(canvas, sync = false) {
     use(P.ribbon, sx, sy); G.glow.draw();
     use(P.sprite, sx, sy); G.sprites.draw();
     u = use(P.show, sx, sy); gl.uniform2f(u.uFs, 1 / G.fire[0].w, 1 / G.fire[0].h); gl.uniform1f(u.uFrost, R.frost); full();
+    use(P.ribbon, sx, sy); G.blade.draw();
     use(P.flame, sx, sy); G.flames.draw();
     use(P.shape, sx, sy); G.high.draw();
     gl.bindVertexArray(null);
@@ -156,7 +162,8 @@ export function createRenderer(canvas, sync = false) {
   let stamp = 0;
   const api = {
     get lost() { return lost; }, get level() { return level; },
-    resize() { if (!lost) sizes(); },
+    // top, low: сколько пикселей сверху и снизу заняты панелями, поле встаёт между ними
+    resize(top = padT, low = padB) { padT = top; padB = low; if (!lost) sizes(); },
     setBox(id) { if (id !== box) { box = id; stocked = false; } },
     toWorld(x, y) { const r = canvas.getBoundingClientRect(); return [(x - r.left - ox) / s, (y - r.top - oy) / s]; },
     scale: () => s,
@@ -176,7 +183,7 @@ export function createRenderer(canvas, sync = false) {
       // смена мира прячется в темноту: свет опадает, стол меняется, свет возвращается
       if (has(box) && G.bg !== shelf.get(box) && (fade <= 0 || shown === box)) { const old = G.bg, was = shown; G.bg = shelf.get(box); shown = box; if (old && shelf.get(was) !== old) scrap(old); }
       fade = shown === box ? Math.min(1, fade + Math.max(real, 0.016) * 3.2) : Math.max(0, fade - Math.max(real, 0.016) * 7); R.fade = fade * fade;
-      G.occs.n = G.lights.n = G.splats.n = G.flames.n = G.low.n = G.high.n = G.sprites.n = G.glow.n = 0;
+      G.occs.n = G.lights.n = G.splats.n = G.flames.n = G.low.n = G.high.n = G.sprites.n = G.glow.n = G.blade.n = 0;
       R.cast.frame(run, view, dt); R.fx.step(dt);
       if (fade < 1) { const d = G.lights.data; for (let i = 0; i < G.lights.n; i++) d[i * 8 + 3] *= fade * fade; }
       passes(dt, run);

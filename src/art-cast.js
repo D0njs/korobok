@@ -5,6 +5,7 @@ import { FOES } from './foes.js';
 import { foeCell, CANDLE, PUDDLE, DEBT, LEAD, STICK, HEAD, SPAN } from './art.js';
 import { TURN } from './art-foes.js';
 import { matchInk, tale } from './art-match.js';
+import { walked } from './art-kit.js';
 import { Stage } from './art-stage.js';
 
 const sin = Math.sin, cos = Math.cos, hyp = (x, y) => Math.sqrt(x * x + y * y), PI = Math.PI;   // Math.hypot медленный и сорит
@@ -27,7 +28,9 @@ export class Cast {
     this.R = R; this.stage = new Stage(R, this);
     this.px = new Float32Array(PREV); this.py = new Float32Array(PREV); this.qx = new Float32Array(PREV); this.qy = new Float32Array(PREV); this.id = new Int32Array(PREV).fill(-1);
     this.vel = new Float32Array(64); this.lastT = -1; this.lastN = -1; this.run = null; this.mode = '';
-    this.wax = 1; this.halo = 168; this.duck = 0; this.surge = 0; this.dead = 0; this.dawn = 0; this.after = 0; this.open = 0; this.cool = new Float32Array(3);
+    this.X = 0; this.Y = 0; this.VX = 0; this.VY = 0; this.tired = false;   // точка на пути и направление в ней (см. on и pace)
+    this.wax = 1; this.halo = 168; this.duck = 0; this.surge = 0; this.dead = 0; this.dawn = 0; this.after = 0; this.open = 0; this.scare = 0; this.cool = new Float32Array(3);
+    this.crowd = { run: null, n: 0, low: 0, len: 0, who: new Array(72).fill(null), p: new Float32Array(72 * 4) };   // кто ждёт за краем света: место, размер, должник ли
     this.ghost = { kind: '', def: null, a: 0, side: 1, x0: 0, y0: 0, p: 0, x: 0, y: 0, dur: 1, r: 10, age: 0 };
   }
 
@@ -38,18 +41,19 @@ export class Cast {
     if (mode !== this.mode) {
       if (mode === 'choose' || mode === 'end') this.open = 0;
       if (mode === 'choose' && this.mode === 'rewind') { this.after = 1; this.surge = 1.3; }
-      if (mode === 'burn') { this.after = 0; R.fx.newLoop(); }
+      if (mode === 'burn') { this.after = this.mode === 'rewind' ? 0.8 : 0; this.scare = 1; R.fx.newLoop(); }   // чиркнули, не дождавшись конца перемотки: нити догорают на ходу
       this.mode = mode;
     }
-    R.pull = mode === 'rewind' ? 1 : this.after * 0.9; R.gustX = R.gustY = 0; R.beam = 0;
-    this.after = Math.max(0, this.after - dt * 1.5); this.open += dt; this.surge *= Math.exp(-dt * 2.4); this.duck *= Math.exp(-dt * 3.2);
+    R.pull = mode === 'rewind' ? 1 : mode === 'burn' ? 0 : this.after * 0.9; R.gustX = R.gustY = 0; R.beam = 0;
+    this.after = Math.max(0, this.after - dt * (mode === 'burn' ? 3 : 1.5)); this.open += dt; this.surge *= Math.exp(-dt * 2.4); this.duck *= Math.exp(-dt * 3.2);
     const alpha = clamp(view.alpha ?? 1, 0, 1);
     if (mode === 'burn') {
-      this.stage.ground(run, alpha, dt, tick);
+      this.stage.ground(run, alpha, dt, tick); if (this.after > 0.01) this.trails(run, LOOP * 0.22 * this.after, this.after * 0.7, false);
+      if (this.scare > 0 && run.phase === 'burn') { this.scare -= dt * 4; this.eyes(run, Math.max(0, this.scare)); }   // толпа отпрянула от вспыхнувшей спички
       this.foes(run, alpha, tick, dt); this.stage.boss(run, alpha, tick, dt, 1);
       this.flames(run, alpha, dt); this.stage.air(run, alpha, dt);
     } else if (mode === 'rewind') this.rewind(run, clamp(view.rewind, 0, 1), dt);
-    else if (mode === 'choose') { this.eyes(run); if (this.after > 0.01) this.trails(run, LOOP * 0.22 * this.after, this.after, false); }
+    else if (mode === 'choose') { this.eyes(run, 1); if (this.after > 0.01) this.trails(run, LOOP * 0.22 * this.after, this.after, false); }
     else if (mode === 'title') this.title(dt);
     else if (mode === 'end') this.end(run, dt);
     this.candle(run, mode, dt);
@@ -76,37 +80,68 @@ export class Cast {
     if (dt > 0) { R.splat(CX, y - 7, 5, 4 * dt * I, 1.0, 0.55, 0.16, dt); if (R.fx.r() < dt * 1.6) R.fx.ember(CX, y - 14, 8, 1, 0.7, 0.3, 0.7); }
   }
 
+  // ---------- путь ----------
+  // Точка пути P на дробном тике u: гладкая кривая, ведь за один тик росчерк пролетает 17 единиц. last: последний записанный тик.
+  on(P, u, last) {
+    u = clamp(u, 0, last); const i = Math.min(Math.floor(u), Math.max(0, last - 1)), t = u - i, a = Math.max(0, i - 1) * 2, b = i * 2, c = Math.min(last, i + 1) * 2, d = Math.min(last, i + 2) * 2, t2 = t * t, t3 = t2 * t;
+    const h0 = 2 * t3 - 3 * t2 + 1, h1 = (t3 - 2 * t2 + t) / 2, h2 = 3 * t2 - 2 * t3, h3 = (t3 - t2) / 2;
+    this.X = P[b] * h0 + (P[c] - P[a]) * h1 + P[c] * h2 + (P[d] - P[b]) * h3; this.Y = P[b + 1] * h0 + (P[c + 1] - P[a + 1]) * h1 + P[c + 1] * h2 + (P[d + 1] - P[b + 1]) * h3;
+  }
+  // Средняя скорость у тика u за пять тиков: палец шлёт точки рывками, а клинок обязан быть ровным. Направление в VX, VY.
+  pace(P, u, last) {
+    const a = Math.max(0, u - 2.5), b = Math.min(last, u + 2.5), i = Math.floor(a), j = Math.min(last - 1, Math.floor(b)), s = a - i, t = b - j; if (b - a < 0.5) { this.VX = this.VY = 0; return 0; }
+    const x = P[j * 2] + (P[j * 2 + 2] - P[j * 2]) * t - P[i * 2] - (P[i * 2 + 2] - P[i * 2]) * s, y = P[j * 2 + 1] + (P[j * 2 + 3] - P[j * 2 + 1]) * t - P[i * 2 + 1] - (P[i * 2 + 3] - P[i * 2 + 1]) * s, L = hyp(x, y);
+    this.VX = L ? x / L : 0; this.VY = L ? y / L : 0; return L / (b - a);
+  }
+  // Клинок вдоль пути от тика a до тика b: острый с концов, шире всего ближе к голове.
+  slash(P, a, b, last, w, c, al) {
+    const B = this.R.blade, n = clamp(Math.ceil((b - a) * 2), 6, 70);
+    for (let i = 0; i <= n; i++) {
+      const v = i / n, h = w * Math.pow(sin(PI * Math.pow(v, 1.5)), 0.75); this.on(P, a + (b - a) * v, last); this.pace(P, a + (b - a) * v, last);
+      this.edge(B, this.X, this.Y, h, 24, c, al, !i);
+    }
+  }
+  // Пара точек ленты поперёк среднего хода (см. pace: там, где огонёк замер, своего направления нет). first: новая лента, старую не продолжать.
+  edge(B, x, y, w, soft, c, al, first) {
+    const nx = -this.VY * w, ny = this.VX * w;
+    if (first) B.cut(); B.vert(x + nx, y + ny, -1, soft, c[0], c[1], c[2], al); if (first) B.cut();
+    B.vert(x - nx, y - ny, 1, soft, c[0], c[1], c[2], al);
+  }
+
   // ---------- спички ----------
   flames(run, a, dt) {
     const t = run.t - 1, F = run.flames;
     if (t < 0) return;
     for (let i = 0; i < F.length; i++) {
-      const f = F[i]; if (!f.on) continue;
-      const P = f.path, j = Math.min(t, f.len - 1), k = Math.max(0, j - 1), x = P[k * 2] + (P[j * 2] - P[k * 2]) * a, y = P[k * 2 + 1] + (P[j * 2 + 1] - P[k * 2 + 1]) * a;
+      const f = F[i], P = f.path, j = Math.min(t, f.len - 1); if (!f.on || walked(P, j + 1) <= j) continue;      // в танце за итогом у недогоревшей спички конца пути нет
+      const at = Math.max(0, j - 1 + a); this.on(P, at, j); const x = this.X, y = this.Y;
       const n = (i & 31) * 2, q = Math.min(1, dt * 14), b = Math.max(0, j - 3), V = this.vel;
       V[n] += ((P[j * 2] - P[b * 2]) / 3 - V[n]) * q; V[n + 1] += ((P[j * 2 + 1] - P[b * 2 + 1]) / 3 - V[n + 1]) * q;
-      if (f.clone) this.match(run, f, i, W - x, H - y, -V[n], -V[n + 1], j, false, dt, W, H, -1);
-      this.match(run, f, i, x, y, V[n], V[n + 1], j, f === run.live, dt, 0, 0, 1);
+      if (f.clone) this.match(run, f, i, W - x, H - y, -V[n], -V[n + 1], j, at, false, dt, W, H, -1);
+      this.match(run, f, i, x, y, V[n], V[n + 1], j, at, f === run.live, dt, 0, 0, 1);
     }
   }
   // Один огонёк со следом и древком. (ox, oy, sg) отражает путь для зеркальной спички.
-  match(run, f, i, x, y, vx, vy, j, live, dt, ox, oy, sg) {
+  match(run, f, i, x, y, vx, vy, j, at, live, dt, ox, oy, sg) {
     const R = this.R, m = matchInk(f.type), l = m.light, P = f.path, tm = R.time, id = m.def.id;
     let c = m.rgb; const warm = live && run.warm !== undefined ? clamp(run.warm, 0, 1) : 1;
     if (warm < 0.7) { const q = 1 - warm / 0.7; for (let k = 0; k < 3; k++) this.cool[k] = c[k] + (ICE[k] - c[k]) * q * 0.8; c = this.cool; }
-    const hot = clamp(f.fire ?? 1, 0.2, 2), fan = f.fan > 0 ? 1.22 : 1, dim = (f.home ? 0.72 : 1) * (0.6 + 0.4 * warm);
+    const fuel = live ? clamp(run.fuel ?? 1, 0, 1) : 1, tired = live && !!run.tired, rush = clamp((hyp(vx, vy) - 6.2) / 5, 0, 1);   // запас росчерка и сам росчерк
+    const hot = clamp(f.fire ?? 1, 0.2, 2), fan = (f.fan > 0 ? 1.22 : 1) * (1 + 0.16 * rush), dim = (f.home ? 0.72 : 1) * (0.6 + 0.4 * warm) * (tired ? 0.72 : 0.88 + 0.12 * fuel);
     const size = Math.min(40, (f.r || 15) * (f.grow || 1)) * (live ? 1.02 : 0.84), left = 1 - j / f.len, a = live ? 1 : 0.70;
     const born = clamp(j / 14, 0, 1), flare = born < 1 ? 1 + 0.8 * sin(born * PI) : 1, die = left < 0.05 ? 0.4 + left * 12 : 1, s = size * flare * die * fan * dim * (0.84 + 0.16 * hot);
     // след: горячая лента, в ней ещё можно сжечь
-    const n = Math.min(j, Math.round(f.trail || 26)), st = n > 40 ? 3 : 2;
-    let first = 1;
-    for (let k = 0; k <= n; k += st) {
-      const p = (j - k) * 2, q = Math.max(0, p - 2 * st), dx = P[p] - P[q], dy = P[p + 1] - P[q + 1], L = hyp(dx, dy) || 1;
-      const u = 1 - k / (n + 1), w = 2.5 + 6 * u, X = k ? ox + sg * P[p] : x, Y = k ? oy + sg * P[p + 1] : y, nx = -dy / L * w, ny = dx / L * w, al = a * (0.12 + 0.50 * u) * (L < 0.2 && k ? 0.25 : 1);
-      if (first) { R.glow.cut(); R.glow.vert(X + nx, Y + ny, -1, 2.4, c[0], c[1], c[2], al); R.glow.cut(); first = 0; } else R.glow.vert(X + nx, Y + ny, -1, 2.4, c[0], c[1], c[2], al);
-      R.glow.vert(X - nx, Y - ny, 1, 2.4, c[0], c[1], c[2], al);
-      if (dt > 0 && k % 6 === 0 && k > 3 && R.fx.r() < 0.5) R.splat(X, Y, 4.5 + 3 * u, 8 * dt * u * a, c[0], c[1] * 0.8, c[2] * 0.7, 0);
-      if (k && k % 24 === 0) R.light(X, Y, 50, 0.26 * a * u, l[0], l[1] * 0.85, l[2] * 0.7, 0);
+    const n = Math.min(at, Math.round(f.trail || 26)), st = n > 40 ? 3 : 2;
+    for (let k = 0, far = 0, seen = 0; ;) {              // шаг выборки по скорости: на росчерке точки чаще
+      this.on(P, at - k, j); const u = 1 - k / (n + 1), v = this.pace(P, at - k, j), X = ox + sg * this.X, Y = oy + sg * this.Y;
+      this.edge(R.glow, X, Y, 2.5 + 6 * u, 2.4, c, a * (0.12 + 0.50 * u) * (v < 0.1 && k ? 0.25 : 1), !k);
+      if (far >= 28) { far -= 28; if (dt > 0 && R.fx.r() < 0.5) R.splat(X, Y, 4.5 + 3 * u, 8 * dt * u * a, c[0], c[1] * 0.8, c[2] * 0.7, 0); if (++seen % 3 === 0) R.light(X, Y, 54, 0.26 * a * u, l[0], l[1] * 0.85, l[2] * 0.7, 0); }
+      if (k >= n) break; const q = Math.min(n - k, clamp(9 / (v + 0.01), 0.34, st)); k += q; far += q * Math.max(4, v);
+    }
+    // клинок: быстрые тики пути за последнюю пятую долю секунды
+    for (let k = 0, m = Math.min(at, 13), on = false, z = (live ? 10.5 : 6.5) * Math.min(1.3, size / 15); k <= m; k += 0.34) {
+      this.on(P, at - k, j); const q = clamp((this.pace(P, at - k, j) - 5) / 4, 0, 1); if (!q && !on) continue;
+      this.edge(R.blade, ox + sg * this.X, oy + sg * this.Y, z * q * Math.pow(1 - k / 13.4, 0.8) * Math.min(1, 0.30 + k * 0.35), 24, c, live ? 1 : 0.62, !on); on = q > 0;
     }
     // древко: у живой спички видно целиком, оно и есть часы петли
     const len = 9 + 36 * left * (id === 'stub' ? 0.6 : id === 'long' ? 1.35 : 1), by = y + size * 0.30, th = id === 'fat' ? 7.5 : id === 'needle' ? 3 : 5;
@@ -120,7 +155,8 @@ export class Cast {
     const r = (live ? 150 : 108) * (0.86 + 0.14 * size / 12) * m.far * (0.75 + 0.25 * dim), I = (live ? 1.02 : 0.46) * fl * flare * die * dim * fan;
     R.light(x, y - 4, r, I, l[0], l[1], l[2], 0.06);
     if (dt > 0) {
-      R.splat(x, y - size * 0.2, size * 0.46, (live ? 12 : 7) * dt * die * fan, c[0], c[1] * 0.86, c[2] * 0.72, dt * (live ? 0.9 : 0.35));
+      const step = hyp(vx, vy), z = clamp(Math.ceil(step / 6), 1, 4);        // на росчерке огонь льётся сплошной полосой, а не каплями
+      for (let k = 0; k < z; k++) R.splat(x - vx * k / z, y - size * 0.2 - vy * k / z, size * 0.46, (live ? 12 : 7) * dt * die * fan / Math.sqrt(z), c[0], c[1] * 0.86, c[2] * 0.72, dt * (live ? 0.9 : 0.35) / z);
       if (R.fx.r() < dt * (live ? 11 : 3) * (fan > 1 ? 3 : 1)) R.fx.ember(x, y - 5, 16, c[0], c[1], c[2], live ? 1 : 0.7);
     }
     if (f.safe > 0) { R.shape(1, x, y, size + 13, size + 13, -tm, 6, 0, 8, 0.75, 0.93, 1, 0.8); R.shape(1, x, y, size + 13, size + 13, 0, 0, 0, 0, 0.5, 0.8, 1, 0.3); }
@@ -129,9 +165,10 @@ export class Cast {
       if (p > 0.12 && near) R.shape(1, x, y, z, z, 0, 20, p, full ? 16 : 12, 1, 0.92, 0.62, near * (full ? 0.95 : 0.22 + 0.40 * p));
       return;
     }
-    // кольцо вокруг своей спички: по нему её видно в любой толчее, и оно же часы петли (в метели тепло)
-    const z = size + 13; if (run.warm !== undefined && warm < 0.98) R.shape(1, x, y, z, z, 0, 18, warm, 0, 0.55 + 0.45 * warm, 0.85, 1.0 - 0.5 * warm, 0.95);
-    else R.shape(1, x, y, z, z, 0, 18, left, 0, 1, 0.94, 0.80, 0.95);
+    // Кольцо вокруг своей спички: по нему её видно в любой толчее, и оно же запас росчерка. Пуст: кольцо краснеет и мигает. В метели снаружи ещё одно, тепло.
+    const z = size + 13; if (tired && !this.tired && dt > 0) for (let k = 0; k < 6; k++) R.fx.puff(x, y - 6, (R.fx.r() - 0.5) * 60, -20 - R.fx.r() * 40, 9, 0.7, 0.5); this.tired = tired;
+    if (tired) R.shape(1, x, y, z, z, 0, 18, Math.max(0.03, fuel), 0, 1, 0.30, 0.16, 0.65 + 0.35 * sin(tm * 16)); else R.shape(1, x, y, z, z, 0, 18, fuel, 0, 1, 0.94, 0.80, fuel > 0.99 ? 0.6 : 0.95);
+    if (run.warm !== undefined && warm < 0.98) R.shape(1, x, y, z + 6, z + 6, 0, 18, warm, 0, 0.55 + 0.45 * warm, 0.85, 1.0 - 0.5 * warm, 0.95);
   }
 
   // ---------- тени ----------
@@ -166,17 +203,34 @@ export class Cast {
   }
 
   // ---------- выбор спички: в темноте один за другим открываются глаза нового слоя ----------
-  eyes(run) {
-    const V = this.R.view, N = run.layers.length, low = V[1] + V[3] - Math.min(300 * this.R.px, 0.378 * V[3]) - 26 - CY;   // ниже лежит коробок со спичками и подпись
-    for (let n = 0; n < N; n++) {
-      const L = run.layers[n], last = n === N - 1;
-      for (let i = 0; i < L.length; i++) {
-        const s = L[i], debt = !last && run.debt.has(s.id); if (!last && !debt) continue;
-        const k = clamp((this.open - (debt ? 0.55 : 0.25) - (s.t || 0) / LOOP * 0.8) * 4, 0, 1); if (k <= 0) continue;
-        const d = FOES[s.kind]; if (!d) { if (last) this.stage.omen(s, k, low + CY - 6); continue; }
-        const c = cos(s.a), q = sin(s.a), m = Math.min(c > 0 ? (W - 20 - CX) / c : c < 0 ? (20 - CX) / c : 1e9, q > 0 ? low / q : q < 0 ? -200 / q : 1e9) * (debt ? 0.95 : 1), sway = sin(this.R.time * 1.7 + i * 2.3) * 2;
-        this.look(s.kind, s.id, d.r + (s.lead ? 4 : 0), last, debt, !!s.lead, CX + c * (m - 4 + sway), CY + q * (m - 4 + sway), -c, -q, k);
-      }
+  // bold: 1 толпа смотрит, к нулю разбегается в темноту.
+  eyes(run, bold) {
+    const R = this.R, V = R.view, N = run.layers.length, C = this.crowd, low = V[1] + V[3] - 246 * R.px - 20;   // ниже лежит коробок со спичками
+    if (C.run !== run || C.n !== N || C.low !== low) { C.run = run; C.n = N; C.low = low; this.gather(run, low); }
+    const L = run.layers[N - 1], P = C.p;
+    for (let i = 0; i < L.length; i++) if (!FOES[L[i].kind]) { const k = this.peek(L[i], 0.25) * bold; if (k > 0) this.stage.omen(L[i], k, low - 6); }
+    for (let i = 0; i < C.len; i++) {
+      const s = C.who[i], o = i * 4, debt = P[o + 3] > 0, k = this.peek(s, debt ? 0.55 : 0.25) * bold; if (k <= 0) continue;
+      const dx = P[o] - CX, dy = P[o + 1] - CY, d = hyp(dx, dy) || 1, m = 1 + ((1 - k) * 22 + (1 - bold) * 30 + sin(R.time * 1.7 + i * 2.3) * 1.5) / d;   // выходит из темноты и переминается
+      this.look(s.kind, s.id, P[o + 2], !debt, debt, !!s.lead, CX + dx * m, CY + dy * m, -dx / d, -dy / d, k);
+    }
+  }
+  peek(s, from) { return clamp((this.open - from - (s.t || 0) / LOOP * 0.8) * 4, 0, 1); }
+  // Толпа встаёт у своих краёв, но никто никого не закрывает: все расталкиваются, пока не станет просторно. Раз на каждый выбор.
+  gather(run, low) {
+    const C = this.crowd, P = C.p, N = run.layers.length; C.len = 0;
+    for (let n = 0; n < N; n++) for (const s of run.layers[n]) {
+      const debt = n < N - 1; if (C.len >= C.who.length || !FOES[s.kind] || (debt && !run.debt.has(s.id))) continue;
+      const i = C.len++, o = i * 4, c = cos(s.a), q = sin(s.a), m = Math.min(160 / Math.max(0.01, Math.abs(c)), (q > 0 ? low - CY : 225) / Math.max(0.01, Math.abs(q))) + (s.t || 0) / LOOP * 16;
+      C.who[i] = s; P[o] = CX + c * m + i % 5 - 2; P[o + 1] = CY + q * m + i % 3 - 1; P[o + 2] = FOES[s.kind].r * 1.25 + (s.lead ? 4 : 0); P[o + 3] = debt ? 1 : 0;
+    }
+    const fit = Math.min(1, Math.sqrt(24 / C.len)); for (let i = 0; i < C.len; i++) P[i * 4 + 2] *= fit;
+    for (let z = 0; z < 90; z++) for (let i = 0; i < C.len; i++) {
+      const o = i * 4, r = P[o + 2]; let x = P[o], y = P[o + 1];
+      for (let u = 0; u < o; u += 4) { const dx = x - P[u], dy = y - P[u + 1], need = (r + P[u + 2]) * 1.2, d = hyp(dx, dy) || 1, w = (need - d) / d / 2; if (w > 0) { x += dx * w; y += dy * w; P[u] -= dx * w; P[u + 1] -= dy * w; } }
+      const far = 72 + r, d = hyp(x - CX, y - CY + 6) || 1; if (d < far) { x = CX + (x - CX) / d * far; y = CY - 6 + (y - CY + 6) / d * far; }
+      y = clamp(y, 62, low - r); const side = far * far - (y - CY + 6) ** 2; if (side > 0 && Math.abs(x - CX) < Math.sqrt(side) - 0.5) x = CX + (x < CX ? -1 : 1) * Math.sqrt(side);   // под самой свечой места нет: в обход
+      P[o] = clamp(x, 4 + r, W - 4 - r); P[o + 1] = y;
     }
   }
   // Тень, которая просто смотрит на свечу.
@@ -200,14 +254,13 @@ export class Cast {
   trails(run, now, k, heads) {
     const R = this.R, F = run.flames, st = F.length > 8 ? 5 : 4, many = Math.min(1, 2.5 / Math.sqrt(F.length)); k *= many;   // чем больше путей, тем тоньше каждый, иначе всё сольётся в белое
     for (let i = 0; i < F.length; i++) {
-      const f = F[i], P = f.path, m = matchInk(f.type), c = m.rgb, l = m.light, end = Math.min(f.len - 1, Math.round(now));
-      let first = 1; const X = P[end * 2], Y = P[end * 2 + 1];
-      for (let j = Math.min(f.len - 1, end + (heads ? 80 : 0)); j >= 0; j -= st) {
-        const p = j * 2, q = Math.max(0, j - st) * 2, dx = P[p] - P[q], dy = P[p + 1] - P[q + 1], d = hyp(dx, dy) || 1, past = j > end, near = 1 - clamp(past ? (j - end) / 80 : (end - j) / 90, 0, 1);
-        const w = (past ? 2 : 7) + (past ? 10 : 5) * near, nx = -dy / d * w, ny = dx / d * w, al = k * ((past ? 0 : 0.34) + (past ? 1.09 : 0.75) * near * near) * (d < 0.4 ? 0.3 : 1);
-        if (first) { R.glow.cut(); R.glow.vert(P[p] + nx, P[p + 1] + ny, -1, 7, c[0], c[1], c[2], al); R.glow.cut(); first = 0; } else R.glow.vert(P[p] + nx, P[p + 1] + ny, -1, 7, c[0], c[1], c[2], al);
-        R.glow.vert(P[p] - nx, P[p + 1] - ny, 1, 7, c[0], c[1], c[2], al);
-        if (j % 32 < st) R.light(P[p], P[p + 1], 66, 0.20 * k * (past ? near : 1), l[0], l[1], l[2], 0);
+      const f = F[i], P = f.path, last = walked(P, f.len) - 1, m = matchInk(f.type), c = m.rgb, l = m.light, end = Math.min(last, Math.round(now)); if (last < 2) continue;
+      const X = P[end * 2], Y = P[end * 2 + 1], top = Math.min(last, end + (heads ? 80 : 0));
+      for (let j = top, far = 0; ;) {
+        this.on(P, j, last); const past = j > end, near = 1 - clamp(past ? (j - end) / 80 : (end - j) / 90, 0, 1), v = this.pace(P, j, last);
+        this.edge(R.glow, this.X, this.Y, (past ? 2 : 7) + (past ? 10 : 5) * near - 2.4 * clamp((v - 6) / 8, 0, 1) * (1 - near), 7, c, k * ((past ? 0 : 0.34) + (past ? 1.09 : 0.75) * near * near) * (v < 0.1 ? 0.3 : 1), j === top);
+        if (far >= 150) { far = 0; R.light(this.X, this.Y, 66, 0.20 * k * (past ? near : 1), l[0], l[1], l[2], 0); }
+        if (j <= 0) break; const q = Math.min(j, clamp(14 / (v + 0.01), 0.5, st)); j -= q; far += q * v;
       }
       if (!heads) continue;
       const home = clamp(end / 50, 0.35, 1) * many;                       // у свечи огоньки сливаются с ней

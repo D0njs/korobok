@@ -107,7 +107,7 @@ out vec2 uv; out vec2 p; out vec2 q; flat out vec4 k1; flat out vec4 a1; flat ou
 void main(){ q=aQ; k1=i1; a1=i3; a2=i4; a3=i5;
   uv=mix(i2.xy,i2.zw,aQ*.5+.5);
   vec2 l=aQ*i0.zw; float t=floor(uTime*9.)/9.;
-  l+=i1.w*vec2(sin(aQ.y*2.3+t*7.+i5.w*17.),cos(aQ.x*2.1+t*6.+i5.w*11.));
+  l+=max(i1.w,0.)*vec2(sin(aQ.y*2.3+t*7.+i5.w*17.),cos(aQ.x*2.1+t*6.+i5.w*11.));
   float s=sin(i1.x),c=cos(i1.x); ax=vec2(c,s);
   p=i0.xy+vec2(l.x*c-l.y*s,l.x*s+l.y*c);
   vec2 u=uvOf(p+uShake); gl_Position=vec4(u*2.-1.,0.,1.); }`;
@@ -115,6 +115,7 @@ export const SPRITE_F = FRAG + LIT + `in vec2 uv; in vec2 p; in vec2 q; flat in 
 uniform sampler2D uAtlas,uNoise;
 void main(){
   vec4 t=texture(uAtlas,uv); if(t.a<.004) discard;
+  float half1=1., hw=.01; if(k1.w<0.){ half1=dot(q,vec2(cos(k1.w),sin(k1.w))); hw=fwidth(half1)*1.2; if(half1<0.) discard; }   // разрублена: видна одна половина, край раскалён
   vec2 lu=uvOf(p); vec4 L=texture(uLight,lu); vec2 dir=toLight(lu);
   vec4 N=texture(uNoise,p*.0117), B=texture(uNoise,uv*3.1+a3.w*3.7);
   float k=mx(L.rgb); vec3 hue=k>.001?L.rgb/k:vec3(1.); float air=L.a/(1.+L.a*.6);
@@ -127,11 +128,12 @@ void main(){
   c+=t.b*a3.rgb;
   float al=t.a;
   if(k1.z>.001){
-    float d=B.r*.62+B.b*.38, th=k1.z*1.18-.12;
+    float d=B.r*.62+B.b*.38+(k1.w<0.?half1*.9:0.), th=k1.z*1.18-.12;
     float keep=smoothstep(th,th+.03,d), rimg=smoothstep(th+.15,th+.02,d);
     c=mix(c*(1.-.75*rimg),t.a*vec3(2.2,.72,.16),rimg*rimg*.95); c*=keep; al*=keep;
   }
-  o=vec4(c,al)*k1.y;
+  float edge=1.; if(k1.w<0.){ c=mix(c,al*vec3(2.4,1.25,.42),smoothstep(.10,.01,half1)); edge=clamp(half1/hw,0.,1.); }
+  o=vec4(c,al)*k1.y*edge;
 }`;
 
 // Язык пламени: плоские полосы цвета, как вырезанные из бумаги. i0 x,y,размер,наклон | i1 rgb, прозрачность | i2 зерно, вытянутость, жар, вид
@@ -184,7 +186,11 @@ void main(){
 export const RIBBON_V = HEAD + `layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; out vec2 s; out vec4 c; out vec2 p;
 void main(){ s=a0.zw; c=a1; p=a0.xy; vec2 u=uvOf(a0.xy+uShake); gl_Position=vec4(u*2.-1.,0.,1.); }`;
 export const RIBBON_F = FRAG + `in vec2 s; in vec4 c; in vec2 p; uniform sampler2D uNoise;
-void main(){ float d=abs(s.x), k=exp(-d*d*s.y)*(1.-d*d); float n=texture(uNoise,p*.0117).g;
+void main(){ float d=abs(s.x);
+  if(s.y>20.){ // клинок росчерка: плоский, как вырезанный из бумаги. Белая сердцевина, цветная кайма, отсвет вокруг
+    float w=fwidth(d)+.015, rim=smoothstep(.62+w,.62-w,d), in1=smoothstep(.34+w,.34-w,d), h=(1.-d)*(1.-d);
+    o=vec4((mix(c.rgb*1.15,vec3(1.12,1.07,.95),in1)*rim+c.rgb*h*1.6*(1.-rim))*c.a,rim*c.a); return; }
+  float k=exp(-d*d*s.y)*(1.-d*d), n=texture(uNoise,p*.0117).g;
   float core=smoothstep(.30,.08,d)*step(3.,s.y);
   k*=.72+.5*n; o=vec4((c.rgb*k+core*mix(c.rgb,vec3(1.),.7)*.8)*c.a,0.); }`;
 
