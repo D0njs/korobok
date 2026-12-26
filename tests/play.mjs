@@ -14,7 +14,7 @@ export async function open(w = 390, h = 844, port = 8140, init) {
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(String(e.stack || e))); page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()); });
   if (init) await page.addInitScript(init);
-  await page.goto(`http://localhost:${port}/`); await page.waitForTimeout(700);
+  await page.goto(process.env.URL || `http://localhost:${port}/`); await page.waitForTimeout(700);
   mkdirSync('shots', { recursive: true });
   const cdp = await ctx.newCDPSession(page);
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
