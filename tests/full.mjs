@@ -14,5 +14,7 @@ while (Date.now() - t0 < 50000) {
   await page.waitForTimeout(60);
 }
 await page.waitForTimeout(1900); await shot('e0');
+await page.locator('.duo button').nth(1).tap(); await page.waitForTimeout(500); await shot('e1');
+await page.locator('nav button').nth(3).tap(); await page.waitForTimeout(400); await shot('e2'); await page.locator('.photos button').first().tap(); await page.waitForTimeout(500); await shot('e3');
 console.log({ picks, strikes }, await page.evaluate(() => { const k = window.korobok, r = k.run; return { n: r.n, phase: r.phase, told: r.told, score: r.score, best: r.stats.bestCount, sparks: k.save.sparks, album: k.save.album.length, saved: !!k.save.run, best0: JSON.stringify(k.save.best) }; }), g.errors.length ? [...new Set(g.errors)].slice(0, 5) : 'без ошибок');
 await g.close();
