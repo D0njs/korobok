@@ -50,6 +50,7 @@ export function createUI(app) {
     const fill = () => {
       const i = BOXES.findIndex(b => b.id === save.box), b = BOXES[i], open = boxOpen(save, i), top = topHeat(save, b.id);
       const heat = Math.min(save.heat[b.id] ?? top, top), rec = (save.best[b.id] || {})[heat];
+      const kept = (e, k) => { const o = save.run && save.run.opt; return !!o && o.box === b.id && o.heat === k && !!o.endless === e; };   // отложенная партия
       const step = d => { save.heat[b.id] = heat + d; app.audio.ui('tap'); fill(); };
       for (const c of rail.children) c.classList.toggle('on', +c.dataset.i === i);
       info.replaceChildren(
@@ -59,11 +60,11 @@ export function createUI(app) {
           h('div', {}, h('b', { text: t('grade', { n: heat }) }), h('span', { text: name('heats', HEATS[heat].id, 1) || name('heats', HEATS[heat].id) })),
           h('button', { disabled: heat >= top, 'aria-label': '+', onclick: () => step(1), text: '+' })) : '',
         open ? h('div.rec', {}, stars(rec ? rec.stars : 0), h('span', { text: rec ? t('best', { n: rec.score }) : t('noBest') })) : '',
-        h('button.striker', { disabled: !open, onclick: () => { store(save); app.start({ box: b.id, heat }); } }, h('span', { text: t('strike') })),
+        h('button.striker', { disabled: !open, onclick: () => { store(save); kept(false, heat) ? app.resume() : app.start({ box: b.id, heat }); } }, h('span', { text: kept(false, heat) ? t('goOn', { n: save.run.d.n + 1 }) : t('strike') })),
         h('div.modes', {},
           h('button', { onclick: () => { const d = daily(today()); app.start({ ...d, daily: today() }); } },
             h('b', { text: t('daily') }), h('span', { text: save.daily.date === today() ? t('dailyDone', { n: save.daily.score }) : save.daily.streak ? t('streak', { n: save.daily.streak }) : name('boxes', daily(today()).box) })),
-          h('button', { disabled: !open || !Object.keys(save.best[b.id] || {}).length, onclick: () => app.start({ box: b.id, heat: 0, endless: true }) },
+          h('button', { disabled: !open || !Object.keys(save.best[b.id] || {}).length, onclick: () => kept(true, 0) ? app.resume() : app.start({ box: b.id, heat: 0, endless: true }) },
             h('b', { text: t('endless') }), h('span', { text: save.endless[b.id] ? t('best', { n: save.endless[b.id] }) : name('boxes', b.id) }))));
     };
     let wait;

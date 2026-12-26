@@ -44,16 +44,19 @@ function home() {
   setBox(save.box); ui.show('boxes');
 }
 function start(o) {
-  opt = o; save.run = null;
+  opt = o; if (!o.daily) save.run = null;                // коробок дня не трогает отложенную партию
   run = new Run({ ...o, seed: o.seed ?? (Math.random() * 2 ** 32) >>> 0, pool: o.pool || save.matches, label: o.label || save.label });
   enter();
 }
 // Партия переживает закрытие игры: между чирками она целиком лежит в сохранении.
 const keep = () => { if (!run || opt.daily) return; const d = { ...run }; for (const k of ['box', 'events', 'due', 'lit', 'panes', 'gusts']) delete d[k]; save.run = { opt, d }; store(save); };
 function resume() {
-  const r = save.run;
-  try { opt = r.opt; run = Object.assign(new Run({ ...opt, seed: 1 }), r.d); run.events = []; if (!['lay', 'pick'].includes(run.phase)) throw 0; } catch { save.run = null; home(); return; }
-  enter();
+  const r = save.run; save.run = null; store(save);   // не откроется — второй раз не попробуем
+  try {
+    opt = r.opt; run = Object.assign(new Run({ ...opt, seed: 1 }), r.d); run.events = [];
+    if (!['lay', 'pick'].includes(run.phase)) throw run.phase;
+    enter();
+  } catch (e) { console.warn('партия не открылась', e); run = null; save.run = null; home(); }
 }
 function enter() {
   paused = false; then = null; fast = false;
@@ -63,9 +66,8 @@ function enter() {
 
 // Чей ход: рука, награда или конец.
 function turn() {
-  keep();
-  if (run.phase === 'pick') { setMode('pick'); hud.pick(run); return; }
-  setMode('lay'); hud.hand(run); teach();
+  if (run.phase === 'pick') { setMode('pick'); hud.pick(run); } else { setMode('lay'); hud.hand(run); teach(); }
+  keep();                                            // последним: битая партия не должна пережить перезапуск
 }
 function pick(i) {
   if (mode !== 'pick' || clock < 350) return;
@@ -109,7 +111,7 @@ const sound = e => { try { audio.event(audio.table || !OLD[e.type] ? e : OLD[e.t
 function photo(e) {
   if (run.photo && e.gain < run.photoGain) return;
   run.photoGain = e.gain;
-  run.photo = run.sticks.filter(s => s.state === 'ash' || s.state === 'ember').map(s => { const a = NODES[EDGES[s.e].a], b = NODES[EDGES[s.e].b]; return { type: s.type, len: 2, path: Float32Array.of(a.x, a.y + 50, b.x, b.y + 50) }; });
+  run.photo = run.sticks.filter(s => s.state === 'ash' || s.state === 'ember').map(s => { const a = NODES[EDGES[s.e].a], b = NODES[EDGES[s.e].b]; return { type: s.type, len: 2, path: [a.x, a.y + 50, b.x, b.y + 50] }; });
 }
 
 function settle() {                                  // чирок окончен: дать полюбоваться и передать ход
@@ -119,7 +121,7 @@ function settle() {                                  // чирок оконче�
   then = { at: over === 'lay' ? 700 : over === 'pick' ? 1700 : 2100, go: over === 'lay' || over === 'pick' ? turn : over_ };
 }
 function over_() {
-  run.told = true; awake(false); hud.hide(); save.run = null;
+  run.told = true; awake(false); hud.hide(); if (!opt.daily) save.run = null;
   const res = finish(save, run, opt, today());
   store(save); audio.ui(run.phase === 'won' ? 'win' : 'lose');
   showEnd(app, run, opt, res);
