@@ -1,5 +1,5 @@
 // Сердце: время, палец, переходы между мгновениями партии.
-import { Run, CX, CY, SAUCER, LEASH, LOOP } from './sim.js';
+import { Run, CX, CY, SAUCER, LEASH, W, H, LOOP } from './sim.js';
 import { createRenderer } from './render.js';
 import { createAudio } from './audio.js';
 import { createHud } from './hud.js';
@@ -103,7 +103,9 @@ function flush() {
 function tick() {
   if (ctrl && !ctrl.up && run.live) {                // палец не может убежать от огонька слишком далеко
     const f = run.live, dx = aim[0] - f.x, dy = aim[1] - f.y, d = Math.hypot(dx, dy);
-    if (d > LEASH && !ctrl.mouse) { aim[0] = f.x + dx / d * LEASH; aim[1] = f.y + dy / d * LEASH; }
+    const rope = run.tired ? 46 : LEASH;             // запас пуст: огонёк не должен плестись за давним взмахом
+    if (d > rope && !ctrl.mouse) { aim[0] = f.x + dx / d * rope; aim[1] = f.y + dy / d * rope; }
+    aim[0] = Math.max(4, Math.min(W - 4, aim[0])); aim[1] = Math.max(4, Math.min(H - 4, aim[1]));   // за краем поля нет мёртвого хода
   }
   const was = run.n;
   run.step(aim[0], aim[1]);

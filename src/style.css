@@ -46,6 +46,8 @@ canvas { display: block; }
 .combo.on { opacity: 1; }
 .hint { position: absolute; left: 50%; top: calc(var(--st) + 112px); transform: translate(-50%, -10px); width: max-content; max-width: min(78vw, 340px); padding: 9px 16px 10px; text-align: center; font-size: 21px; font-weight: 700; color: var(--soot); background: var(--paper); border-radius: 3px; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px #1c141066 inset, 0 8px 30px #000a; opacity: 0; transition: .3s; text-wrap: balance; }
 .hint.on { opacity: 1; transform: translate(-50%, 0); }
+/* Пока спичка горит, коробка внизу нет: подсказка уходит туда и не закрывает теней. */
+#hud:not(:has(.tray.on)) .hint { top: auto; bottom: calc(var(--sb, 0px) + 26px); }
 .banner { position: absolute; left: 0; right: 0; top: 27%; text-align: center; opacity: 0; display: grid; gap: 0; }
 .banner b { font-size: 60px; font-weight: 900; line-height: .95; letter-spacing: -.01em; text-shadow: 3px 3px 0 #7a1d0d; }
 .banner span { font-size: 22px; color: var(--dim); }
