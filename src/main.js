@@ -1,5 +1,5 @@
 // Сердце: время, палец, переходы между выкладкой, огнём, наградой и итогом.
-import { Run, W, H, L, NODES, EDGES, CELLS } from './table.js';
+import { Run, W, H, L, NODES, EDGES, CELLS, defOf } from './table.js';
 import { createRenderer } from './draw.js';
 import { createAudio } from './audio.js';
 import { createHud } from './hud.js';
@@ -8,7 +8,8 @@ import { showEnd, share } from './end.js';
 import { finish } from './progress.js';
 import { load, store } from './save.js';
 import { BOXES } from './boxes.js';
-import { h } from './dom.js';
+import { h, crisp } from './dom.js';
+import { matchIcon } from './icons.js';
 import { t, name, setLang } from './i18n.js';
 
 const TICK = 1000 / 60, LIFT = 52, TORCH = 12000;    // LIFT: спичка видна над пальцем, а не под ним; TORCH: сколько живёт огонь в пальцах
@@ -148,6 +149,7 @@ function pause(on) {
   if (!on) { root.className = ''; root.replaceChildren(); return; }
   root.className = 'on tab-pause';
   root.replaceChildren(h('main.pause', {}, h('h2', { text: t('pause') }), h('p.note', { text: name('boxes', run.box.id) + '. ' + name('boxes', run.box.id, 1) }),
+    h('div.inside', {}, [...new Set(run.own.map(m => m.type))].map(id => h('div', {}, crisp(k => matchIcon(id, defOf(id).color, k), 58), h('b', { text: '×' + run.own.filter(m => m.type === id).length }), h('span', { text: name('matches', id) })))),
     h('button.striker', { onclick: () => pause(false) }, h('span', { text: t('resume') })),
     h('button.plain', { text: t('restart'), onclick: () => start(opt) }),
     h('button.plain', { text: t('leave'), onclick: () => { ui.root.className = ''; home(); } })));
