@@ -44,3 +44,8 @@ test('заказы выполнимы, разные в тройке, этике�
   const s = summary(line({}, 'won')); for (const kind of ORDER_KINDS) assert.ok(Number.isFinite(orderGain({ kind, arg: 'mote', need: 5 }, s)), kind);
   for (const g of GOALS) assert.ok(Number.isFinite(g.value({ ...load().totals }, s)), g.id);
 });
+
+test('у всего есть имя на четырёх языках, описания спичек короткие', async () => {
+  const { NAMES } = await import('../src/names.js'), need = { matches: MATCHES.map(m => m.id), labels: LABELS.map(l => l.id), boxes: BOXES.map(b => b.id), bosses: BOXES.map(b => b.boss), foes: Object.keys(FOES), goals: GOALS.map(g => g.id), orders: ORDER_KINDS };
+  for (const l in NAMES) for (const g in need) for (const id of need[g]) { const n = NAMES[l][g][id]; assert.ok(n && n[0], `${l} ${g} ${id}`); if (g === 'matches' || g === 'labels') assert.ok(n[1] && n[1].length <= 45, `${l} ${id} ${n[1]}`); }
+});

@@ -71,7 +71,7 @@ const S = {
   needLight: ['Нужно света: {n}', 'Light needed: {n}', 'Licht nötig: {n}', 'Luz necesaria: {n}'],
   dawn: ['Светло!', 'Bright!', 'Hell!', '¡Luz!'],
   dark: ['Темно', 'Darkness', 'Dunkel', 'Oscuridad'],
-  savedN: ['Сбережено чирков: {n}', 'Strikes saved: {n}', 'Gesparte Hölzer: {n}', 'Cerillas ahorradas: {n}'],
+  savedN: ['Сбережено чирков: {n}', 'Strikes saved: {n}', 'Gesparte Striche: {n}', 'Golpes ahorrados: {n}'],
   willBurn: ['Загорится: {n}', 'Will burn: {n}', 'Es brennen: {n}', 'Arderán: {n}'],
   handEmpty: ['Все спички на столе', 'All matches are on the table', 'Alle Hölzer liegen auf dem Tisch', 'Todas las cerillas en la mesa'],
   shake: ['Встряхнуть коробок', 'Shake the box', 'Schachtel schütteln', 'Agitar la caja'],

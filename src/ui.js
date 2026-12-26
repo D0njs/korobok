@@ -87,7 +87,7 @@ export function createUI(app) {
       const own = save.matches.includes(m.id), can = save.sparks >= m.cost;
       return h('div.match' + (own ? '' : '.shut'), { style: { '--c': m.color } },
         crisp(k => matchIcon(m.id, m.color, k), 76),
-        h('div', {}, h('b', { text: name('matches', m.id) }), h('p', { text: name('matches', m.id, 1) }), h('small', { text: name('matches', m.id, 2) })),
+        h('div', {}, h('b', { text: name('matches', m.id) }), h('p', { text: name('matches', m.id, 1) })),
         own ? '' : h('button.buy' + (can ? '' : '.poor'), {
           'aria-label': t('buy', { n: m.cost }),
           onclick: () => {
