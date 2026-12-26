@@ -1,0 +1,196 @@
+// Сердце: время, палец, переходы между мгновениями партии.
+import { Run, CX, CY, SAUCER, LEASH, LOOP } from './sim.js';
+import { createRenderer } from './render.js';
+import { createAudio } from './audio.js';
+import { createHud } from './hud.js';
+import { createUI, today } from './ui.js';
+import { showEnd, share } from './end.js';
+import { finish } from './progress.js';
+import { load, store } from './save.js';
+import { LABELS } from './matches.js';
+import { h, icon, toast } from './dom.js';
+import { t, name, setLang } from './i18n.js';
+
+const TICK = 1000 / 60, REWIND = 850;
+const save = load();
+setLang(save.settings.lang);
+const stage = document.getElementById('stage'), hudRoot = document.getElementById('hud');
+const view = { mode: 'title', rewind: 0, alpha: 0, calm: false };
+let run = null, opt = null, mode = 'title', paused = false, acc = 0, last = 0, slow = 0, clock = 0;
+let ctrl = null, aim = [CX, CY], lock = null, homeT = 0;
+
+let renderer;
+try { renderer = createRenderer(stage); }
+catch (e) { console.error(e); document.getElementById('screen').replaceChildren(h('p.fatal', { text: t('noGL') })); throw e; }
+const audio = createAudio();
+const app = { save, audio, renderer, start, home, share, apply };
+const hud = createHud(hudRoot, { onPause: () => pause(true), onStrike: strike });
+const ui = app.ui = createUI(app);
+
+function apply() {
+  const s = save.settings;
+  audio.setMusic(s.music); audio.setSfx(s.sfx); view.calm = s.calm || matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+const buzz = p => { if (save.settings.buzz && navigator.vibrate) navigator.vibrate(p); };
+const awake = async on => {
+  try { if (on && !lock && navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); else if (!on && lock) { await lock.release(); lock = null; } } catch { lock = null; }
+};
+
+function setMode(m) { mode = m; view.mode = m; clock = 0; audio.mode(m === 'burn' ? 'burn' : m); }
+
+function home() {
+  run = null; paused = false; awake(false); hud.hide(); setMode('title');
+  renderer.setBox(save.box); ui.show('boxes');
+}
+
+function start(o) {
+  opt = o; paused = false;
+  const label = LABELS.find(l => l.id === (o.label || save.label)) || LABELS[0];
+  run = new Run({
+    ...o, seed: o.seed ?? (Math.random() * 2 ** 32) >>> 0, pool: o.pool || save.matches, mods: label.mods, first: !save.totals.runs,
+  });
+  renderer.setBox(run.box.id); ui.hide(); hud.begin(run); awake(true);
+  offer();
+}
+
+function offer() {
+  setMode('choose');
+  hud.choose(run); hud.dots();
+  hud.banner(t('loopN', { n: run.n + 1 }), run.endless ? '' : t('ofN', { n: run.loops }));
+  if (run.n === run.bossAt && !run.endless) hint('boss');
+  else if (run.n > 0 && run.debt.size) hint('debt');
+}
+
+function strike(id, e) {
+  if (mode !== 'choose' || !run.strike(id)) return;
+  aim = [run.live.x, run.live.y]; homeT = 0; acc = 0;
+  ctrl = e ? { pid: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' } : null;
+  if (e) try { document.documentElement.setPointerCapture(e.pointerId); } catch { /* палец уже поднят */ }
+  setMode('burn'); hud.struck(); buzz(18);
+  flush();
+  if (run.n === 0) hint('move'); else if (run.n === 1) hint('echo'); else if (run.n >= 2 && !run.stats.flashes) hint('flash');
+}
+
+// Подсказка показывается не больше двух раз за всё время.
+function hint(id) {
+  const k = save.seen[id] || 0;
+  if (k >= 2) return;
+  save.seen[id] = k + 1;
+  hud.hint(t('hint' + id[0].toUpperCase() + id.slice(1)));
+}
+
+function flush() {
+  for (const e of run.events) {
+    renderer.event(e); audio.event(e);
+    switch (e.type) {
+      case 'kill': hud.combo(e.combo); break;
+      case 'flash': if (e.live) { buzz(12); if (!view.calm) slow = Math.max(slow, 80); save.seen.flash = 2; } break;
+      case 'leak': buzz([20, 30, 20]); break;
+      case 'out': if (e.live && e.why !== 'burnt') { buzz(60); hint('out'); } break;
+      case 'bossDead': buzz([40, 60, 120]); break;
+    }
+  }
+  run.events.length = 0;
+}
+
+function tick() {
+  if (ctrl && !ctrl.up && run.live) {                // палец не может убежать от огонька слишком далеко
+    const f = run.live, dx = aim[0] - f.x, dy = aim[1] - f.y, d = Math.hypot(dx, dy);
+    if (d > LEASH && !ctrl.mouse) { aim[0] = f.x + dx / d * LEASH; aim[1] = f.y + dy / d * LEASH; }
+  }
+  const was = run.n;
+  run.step(aim[0], aim[1]);
+  audio.tick(run);
+  if (run.live && run.hazards.some(z => z.wait > 0)) hint2('hazard');
+  if (run.live && run.live.home && run.foes.length && run.t > 60) { if (++homeT === 80) hint('far'); } else homeT = 0;
+  flush(); hud.update();
+  if (run.phase === 'won' || run.phase === 'lost') { setMode('end'); hud.noHint(); return; }
+  if (run.n !== was) {
+    const n = run.debt.size;
+    hud.banner(n ? t('leaked', { n }) : t('clean'), '', n ? 'bad' : 'good');
+    setMode('rewind'); ctrl = null;
+  }
+}
+let hazardShown = false;
+const hint2 = id => { if (!hazardShown) { hazardShown = true; hint(id); } };
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(50, now - last || 16); last = now;
+  let k = 1;
+  if (slow > 0) { slow -= dt; k = 0.3; }
+  if (run && !paused) {
+    clock += dt;
+    if (mode === 'burn') {
+      acc += dt * k * (run.phase === 'after' ? 3 : 1);
+      while (acc >= TICK && mode === 'burn') { acc -= TICK; tick(); }
+      view.alpha = acc / TICK;
+    } else if (mode === 'rewind') {
+      view.rewind = Math.min(1, clock / REWIND);
+      if (clock >= REWIND) offer();
+    } else if (mode === 'end') {
+      k = 0.35;
+      if (clock > 2100 && !run.told) {
+        run.told = true; awake(false); hud.hide();
+        const res = finish(save, run, opt, today());
+        store(save); audio.ui(run.phase === 'won' ? 'win' : 'lose');
+        showEnd(app, run, opt, res);
+      }
+    }
+  }
+  renderer.frame(run, view, paused ? 0 : dt * k / 1000);
+}
+
+function pause(on) {
+  if (!run || run.told || paused === on) return;
+  paused = on; audio.mode(on ? 'pause' : mode);
+  const root = ui.root;
+  if (!on) { root.className = ''; root.replaceChildren(); ctrl = null; return; }
+  root.className = 'on tab-pause';
+  root.replaceChildren(h('main.pause', {}, h('h2', { text: t('pause') }), h('p.note', { text: name('boxes', run.box.id) }),
+    h('button.striker', { onclick: () => pause(false) }, h('span', { text: t('resume') })),
+    h('button.plain', { text: t('restart'), onclick: () => start(opt) }),
+    h('button.plain', { text: t('leave'), onclick: home })));
+}
+
+// Палец. Движение относительное: огонёк не прячется под пальцем, вести можно откуда угодно.
+const grab = e => { ctrl = { pid: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' }; if (run && run.live) aim = [run.live.x, run.live.y]; };
+addEventListener('pointerdown', e => {
+  audio.unlock();
+  if (paused || !run || e.target.closest('button,.card,#screen')) return;
+  if (mode === 'burn') { if (!ctrl || ctrl.up) { grab(e); e.preventDefault(); } }
+  else if (mode === 'choose') { if (!hud.picked) hud.nudge(); else ctrl = { pid: e.pointerId, x: e.clientX, y: e.clientY, wait: true }; }
+}, { passive: false });
+addEventListener('pointermove', e => {
+  if (mode === 'choose') {
+    if (hud.drag(e)) return;
+    if (ctrl && ctrl.wait && e.pointerId === ctrl.pid && Math.hypot(e.clientX - ctrl.x, e.clientY - ctrl.y) > 26) strike(hud.picked, e);
+    return;
+  }
+  if (mode !== 'burn' || paused || !ctrl || e.pointerId !== ctrl.pid) return;
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [], p = evs.length ? evs[evs.length - 1] : e;
+  if (ctrl.mouse) { aim = renderer.toWorld(p.clientX, p.clientY); return; }
+  const k = save.settings.sens / renderer.scale();
+  aim[0] += (p.clientX - ctrl.x) * k; aim[1] += (p.clientY - ctrl.y) * k;
+  ctrl.x = p.clientX; ctrl.y = p.clientY;
+});
+const lift = e => { hud.drop(); if (ctrl && e.pointerId === ctrl.pid) { if (ctrl.wait) ctrl = null; else if (!ctrl.mouse) ctrl.up = true; } };
+addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+for (const ev of ['gesturestart', 'contextmenu', 'dblclick']) addEventListener(ev, e => e.preventDefault());
+addEventListener('touchmove', e => { if (!e.target.closest('#screen')) e.preventDefault(); }, { passive: false });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode !== 'title' && mode !== 'end') pause(true); store(save); } else { audio.unlock(); if (run && !paused) awake(true); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && run) pause(!paused); });
+addEventListener('resize', () => { renderer.resize(); if (mode === 'title' && !document.activeElement.closest('select,input')) ui.show('boxes'); });
+
+apply();
+renderer.resize();
+if (save.totals.runs) home(); else { renderer.setBox('kitchen'); start({ box: 'kitchen', heat: 0 }); }
+requestAnimationFrame(frame);
+document.fonts.ready.then(() => { if (mode === 'title') ui.show('boxes'); });
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const had = navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && mode === 'title') location.reload(); });
+}
+window.korobok = { get run() { return run; }, get mode() { return mode; }, save, app };   // для проверок
