@@ -137,7 +137,7 @@ const ART = {
   },
   jelly(g, ph) {
     const k = S(ph * TAU), w = 1 + k * 0.07, L = [];
-    for (let i = 0; i < 5; i++) { const x = -0.62 + i * 0.31, q = []; for (let j = 0; j < 5; j++) q.push([x + S(ph * TAU + j * 1.35 + i * 0.8) * 0.13 * j * 0.55, 0.25 + j * (0.36 + 0.06 * (i % 2))]); L.push([smooth(q, false), i % 2 ? 0.12 : 0.17]); }
+    for (let i = 0; i < 5; i++) { const x = -0.62 + i * 0.31, q = []; for (let j = 0; j < 5; j++) q.push([x + S(ph * TAU + j * 1.35 + i * 0.8) * 0.13 * j * 0.55, 0.25 + j * (0.33 + 0.045 * (i % 2))]); L.push([smooth(q, false), i % 2 ? 0.12 : 0.17]); }
     const dome = smooth([[-1.06 * w, 0.34], [-1.12 * w, -0.35], [-0.55, -1.12 / w], [0.55, -1.12 / w], [1.12 * w, -0.35], [1.06 * w, 0.34], [0.72, 0.18], [0.36, 0.42], [0, 0.2], [-0.36, 0.42], [-0.72, 0.18]]);
     sil(g, [dome], L);
     g.save(); g.clip(dome); ln(g, ell(0, 0.1, 0.8 * w, 1.0), 0.07, T(140)); for (const x of [-0.42, 0, 0.42]) ln(g, ell(x, -0.7, 0.16, 0.12), 0.07, T(220)); g.restore();

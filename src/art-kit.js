@@ -122,3 +122,14 @@ export class Press {
   }
   free() { for (const i in this.g) this.g[i].canvas.width = this.g[i].canvas.height = 0; }
 }
+
+// Рельеф: серая плитка 256×256 без швов из слоёв плавного шума [клеток по x, клеток по y, сила]. Вытянутые клетки дают волокна и заструги.
+export function relief(g, r, layers) {
+  const L = layers.map(([nx, ny, k]) => ({ nx, ny, k, v: Float32Array.from({ length: nx * ny }, r) })), im = g.createImageData(256, 256), d = im.data, e = u => u * u * (3 - 2 * u);
+  for (let y = 0, o = 0; y < 256; y++) for (let x = 0; x < 256; x++, o += 4) {
+    let h = 0;
+    for (const { nx, ny, k, v } of L) { const X = x / 256 * nx, Y = y / 256 * ny, i = X | 0, j = Y | 0, a = e(X - i), b = e(Y - j), i1 = (i + 1) % nx, j0 = j * nx, j1 = (j + 1) % ny * nx; h += k * ((v[j0 + i] * (1 - a) + v[j0 + i1] * a) * (1 - b) + (v[j1 + i] * (1 - a) + v[j1 + i1] * a) * b); }
+    d[o] = d[o + 1] = d[o + 2] = h * 255; d[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+}

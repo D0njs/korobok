@@ -3,13 +3,13 @@ import { CX, CY, W, H } from './sim.js';
 import { BURNER } from './art.js';
 import { poseBoss } from './art-boss.js';
 
-const sin = Math.sin, cos = Math.cos, hyp = Math.hypot, PI = Math.PI, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const sin = Math.sin, cos = Math.cos, hyp = Math.hypot, PI = Math.PI, TAU = PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const IRON = { c1: [0.34, 0.33, 0.38], c2: [0.86, 0.80, 0.72], c3: [1, 0.4, 0.15] };
 const LEAFS = [[0.95, 0.50, 0.16], [0.88, 0.30, 0.12], [0.90, 0.74, 0.26], [0.55, 0.66, 0.25]], PARTY = [[1, 0.80, 0.25], [1, 0.32, 0.26], [0.95, 0.92, 0.8], [0.45, 0.62, 1], [1, 0.55, 0.75]];
 
 export class Stage {
   constructor(R, cast) { this.R = R; this.cast = cast; this.reset(); }
-  reset() { this.ax = this.bx = CX; this.ay = this.by = -80; this.who = null; this.warmth = 1; }
+  reset() { this.lamps = 0; this.ax = this.bx = CX; this.ay = this.by = -80; this.who = null; this.warmth = 1; }
 
   windAt(run, y) { const h = run.hazards; for (let i = 0; i < h.length; i++) if (h[i].kind === 'draft' && Math.abs(h[i].y - y) < h[i].r * 1.2) return h[i].wait > 0 ? h[i].dir * 0.35 : h[i].dir * 1.6; return 0; }
 
@@ -35,6 +35,10 @@ export class Stage {
       R.shape(0, CX + c * L, CY + s * L, L, L * 0.623, run.beam, 17, 0, 0, 1.0, 0.93, 0.66, 0.36);
       for (let i = 0; i < 6; i++) { const d = 66 + i * 54; R.light(CX + c * d, CY + s * d, 24 + d * 0.40, 0.46 - i * 0.03, 1.0, 0.92, 0.66, 0); }
     }
+    if (run.claps !== undefined) {                    // театр: лампочки вокруг свечи считают, сколько теней осталось до овации
+      const on = run.cheer > 0 ? 36 : Math.min(36, Math.round((run.claps || 0) * 7.2)); this.lamps += (on - this.lamps) * Math.min(1, dt * 9);
+      for (let i = 0; i < 36; i++) { const v = run.cheer > 0 ? ((i + Math.floor(t * 9)) % 3 ? 1 : 0.25) : clamp(this.lamps - i, 0, 1); if (v < 0.03) continue; const q = i / 36 * TAU - PI / 2, x = CX + cos(q) * 93, y = CY + sin(q) * 93; R.shape(0, x, y, 9, 9, 0, 0, 0, 0, 1, 0.78, 0.36, 0.9 * v); R.shape(0, x, y, 3.4, 3.4, 0, 99, 0, 0, 1, 0.96, 0.78, v); if (i % 4 === 0) R.light(x, y, 40, 0.3 * v, 1, 0.8, 0.45, 0); }
+    }
     if (run.cheer > 0) {                              // театр: овация, прожекторы и конфетти
       const k = Math.min(1, run.cheer / 40); R.day = 0.13 * k;
       for (let i = 0; i < 2; i++) { const x = CX + sin(t * 1.4 + i * 3) * 110, y = CY + cos(t * 1.1 + i * 2.4) * 170; R.shape(0, x, y, 62, 62, 0, 11, 0, 0, 1, 0.80, 0.42, 0.34 * k); R.light(x, y, 92, 0.5 * k, 1, 0.82, 0.5, 0); }
@@ -48,6 +52,11 @@ export class Stage {
     const L = run.hazards, R = this.R; for (let i = 0; i < L.length; i++) this.hazard(L[i], a, 1);
     if (run.warm !== undefined) {                     // метель: чем холоднее огоньку, тем гуще снег и иней по краям
       const fx = R.fx; this.warmth += (run.warm - this.warmth) * 0.06; R.frost = clamp(1.05 - this.warmth, 0, 1);
+      const v = R.view, P = 2 * (v[2] + v[3]), n = Math.round(P / 62), g = R.frost;
+      if (g > 0.03) for (let i = 0; i < n; i++) {        // узоры растут от краёв экрана, как на окне
+        let d = (i + 0.5 + 0.35 * sin(i * 5.1)) / n * P, x = v[0], y = v[1]; if (d < v[2]) x += d; else if ((d -= v[2]) < v[3]) { x += v[2]; y += d; } else if ((d -= v[3]) < v[2]) { x += d; y += v[3]; } else y += d - v[2];
+        const r = 44 + 34 * Math.abs(sin(i * 2.7)), k = clamp(g * 1.5 - 0.35 * Math.abs(sin(i * 3.3)), 0, 1); if (k > 0) R.shape(1, x, y, r * (0.5 + 0.7 * k), r * (0.5 + 0.7 * k), 0, 21, 1 - k, i * 1.3, 0.70, 0.90, 1, 0.75 * k);
+      }
       if (fx.r() < 0.30 + 0.4 * R.frost) fx.part(R.view[0] + fx.r() * R.view[2], R.view[1] + fx.r() * R.view[3], -60 - fx.r() * 80, 46 + fx.r() * 50, 1.8, 0.9 + fx.r() * 1.1, 13, 1, 1, 1, 0, 0);
     }
   }
@@ -105,12 +114,13 @@ export class Stage {
     if (this.who !== b || hyp(b.x - this.bx, b.y - this.by) > 40) { this.who = b; this.ax = this.bx = b.x; this.ay = this.by = b.y; }
     else if (tick) { this.ax = this.bx; this.ay = this.by; this.bx = b.x; this.by = b.y; }
     const x = this.ax + (b.x - this.ax) * a, y = this.ay + (b.y - this.ay) * a, m = b.aim;
-    if (m) {                                           // куда ударит: круг сжимается, для броска ещё и дорога
-      const w = clamp(m.wait / (m.wait0 || 60), 0, 1), r = (m.r || 40) / 0.60, near = 0.55 + 0.45 * (1 - w);
-      if (m.x2 !== undefined) { const dx = m.x2 - m.x, dy = m.y2 - m.y, L = hyp(dx, dy); R.shape(0, (m.x + m.x2) / 2, (m.y + m.y2) / 2, L / 2, m.r || 30, Math.atan2(dy, dx), 8, 0.35 + 0.5 * w, 1, 0.80, 0.93, 1, 0.5 * near * k); R.shape(0, m.x2, m.y2, r, r, 0, 19, w, 16, 0.80, 0.94, 1, near * k); }
-      else R.shape(0, m.x, m.y, r, r, 0, 19, w, 16, 0.80, 0.94, 1, near * k);
+    if (m) {                                           // куда ударит: круг сжимается, для броска ещё и дорога. Удар по свече красный и с крупным пунктиром
+      const w = clamp(m.wait / (m.wait0 || 60), 0, 1), r = (m.r || 40) / 0.60, near = (0.55 + 0.45 * (1 - w)) * k, e = m.bite ? 1 : 0, c0 = e ? 1 : 0.80, c1 = e ? 0.36 : 0.94, c2 = e ? 0.22 : 1, n = e ? 8 : 16;
+      if (m.x2 !== undefined) { const dx = m.x2 - m.x, dy = m.y2 - m.y, L = hyp(dx, dy); R.shape(0, (m.x + m.x2) / 2, (m.y + m.y2) / 2, L / 2, m.r || 30, Math.atan2(dy, dx), 8, 0.35 + 0.5 * w, 1, c0, c1, c2, 0.5 * near); R.shape(0, m.x2, m.y2, r, r, 0, 19, w, n, c0, c1, c2, near); if (e) R.shape(0, CX, CY, r, r, 0, 19, w, n, c0, c1, c2, near); }
+      else R.shape(0, m.x, m.y, r, r, 0, 19, w, n, c0, c1, c2, near);
+      if (e) R.light(CX, CY, 90, 0.35 * near, 1, 0.25, 0.12, 0);
     }
-    poseBoss(R, b, run.t, x, y, b.hot > 0 ? 0.10 + 0.04 * sin(t * 40) : 0, k, dt);
+    poseBoss(R, b, run.t, x, y, 0.26 * (1 - b.hp / (b.max || 1)) + (b.hot > 0 ? 0.07 + 0.04 * sin(t * 40) : 0), k, dt);
   }
 }
 const SULF = [0.92, 0.88, 0.16], COAL = [1, 0.40, 0.12];

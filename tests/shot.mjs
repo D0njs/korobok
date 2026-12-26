@@ -17,7 +17,7 @@ const boxes = ['kitchen', 'attic', 'forest', 'sea', 'theatre', 'blizzard'];
 export const SCENES = {
   title: 'mode=title', choose: 'mode=choose&loop=4', burn1: 'loop=0&t=300', burn5: 'loop=5&t=420', burn11: 'loop=11&t=400',
   flash: 'loop=6&flash=1', rewind: 'loop=7&mode=rewind&rewind=0.45', won: 'mode=won&loop=8', lost: 'mode=lost&loop=6',
-  cast: 'view=cast', hazards: 'view=hazards', labels: 'view=labels', snaps: 'view=snaps', icons: 'view=icons', world: 'view=world',
+  cast: 'view=cast', hazards: 'box=theatre&loop=2&t=200&zoo=1', labels: 'view=labels', snaps: 'view=snaps', icons: 'view=icons', world: 'view=world',
 };
 for (const b of boxes) {
   SCENES['burn-' + b] = `box=${b}&loop=5&t=430`; SCENES['world-' + b] = `view=world&box=${b}`;
@@ -33,24 +33,21 @@ const gl = opt.sw ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] :
 const br = await chromium.launch({ executablePath: exe, args: [...gl, '--autoplay-policy=no-user-gesture-required'] });
 let bad = 0; const files = [];
 try {
-  for (const [w, h] of sizes) {
-    const ctx = await br.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +opt.dpr || 2 });
-    for (const name of list) {
-      const page = await ctx.newPage();
-      page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') { bad++; console.log('  [' + name + ']', m.type(), m.text()); } else if (opt.log) console.log('  [' + name + ']', m.text()); });
-      page.on('pageerror', e => { bad++; console.log('  [' + name + '] ОШИБКА', e.stack || e.message); });
-      const q = SCENES[name] || name.replace(/^\?/, '');
-      await page.goto(`http://127.0.0.1:${+opt.port || 8131}/tests/lab.html?shot=1&${q}${opt.add ? '&' + opt.add : ''}`);
-      try { await page.waitForFunction(() => window.labReady, null, { timeout: 90000 }); } catch { bad++; console.log('  [' + name + '] стенд не дождался готовности'); }
-      const file = join(out, `${name.replace(/[^\w-]+/g, '_').slice(0, 60)}-${w}.png`);
-      const full = await page.evaluate(() => window.labFull || false);
-      await page.screenshot({ path: file, fullPage: full });
-      const info = await page.evaluate(() => window.labInfo || '');
-      console.log(file.slice(root.length), info); files.push(file);
-      await page.close();
-    }
+  // Сцены снимаются по несколько сразу: каждая в своей странице, общий браузер и сервер.
+  const jobs = sizes.flatMap(([w, h]) => list.map(name => ({ w, h, name }))), many = +opt.jobs || 4;
+  const shoot = async ({ w, h, name }) => {
+    const ctx = await br.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +opt.dpr || 2 }), page = await ctx.newPage(), say = [];
+    page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') { bad++; say.push('  ' + m.type() + ' ' + m.text()); } else if (opt.log) say.push('  ' + m.text()); });
+    page.on('pageerror', e => { bad++; say.push('  ОШИБКА ' + (e.stack || e.message)); });
+    const q = SCENES[name] || name.replace(/^\?/, '');
+    await page.goto(`http://127.0.0.1:${+opt.port || 8131}/tests/lab.html?shot=1&${q}${opt.add ? '&' + opt.add : ''}`);
+    try { await page.waitForFunction(() => window.labReady || window.labFail, null, { timeout: (+opt.wait || 25) * 1000 }); } catch { bad++; say.push('  стенд не дождался готовности'); }
+    const file = join(out, `${name.replace(/[^\w-]+/g, '_').slice(0, 60)}-${w}.png`), full = await page.evaluate(() => !!window.labFull), info = await page.evaluate(() => window.labInfo || '');
+    await page.screenshot({ path: file, fullPage: full }); files.push(file);
+    console.log([file.slice(root.length) + ' ' + info, ...say].join('\n'));
     await ctx.close();
-  }
+  };
+  await Promise.all(Array.from({ length: many }, async () => { while (jobs.length) await shoot(jobs.shift()); }));
 } finally { await br.close(); srv.close(); }
 if (opt.sheet) writeFileSync(join(out, opt.sheet + '.txt'), files.join('\n'));
 console.log(bad ? `замечаний в консоли: ${bad}` : 'консоль чистая');

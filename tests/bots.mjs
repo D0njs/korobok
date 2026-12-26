@@ -9,26 +9,28 @@ import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { Run, W, H, CX, CY, SAUCER, SPEED, LOOP, rng } from '../src/sim.js';
 import { MATCHES, matchLevel } from '../src/matches.js';
+import { BOXES } from '../src/boxes.js';
 
 export const ALL = MATCHES.map(m => m.id);
 const START = ALL.slice(0, 6), TAU = Math.PI * 2;
 
 const SKILL = {
   novice: { delay: 15, think: 16, err: 24, blind: 0.3, know: 0, pick: 0 },
-  middle: { delay: 11, think: 28, err: 11, blind: 0.1, know: 1, pick: 1, ahead: 75, tries: 4 },
-  master: { delay: 7, think: 20, err: 4, blind: 0.02, know: 2, pick: 2, ahead: 110, tries: 9 },
+  middle: { delay: 11, think: 30, err: 11, blind: 0.1, know: 1, pick: 1, ahead: 64, tries: 3 },
+  master: { delay: 7, think: 24, err: 4, blind: 0.02, know: 2, pick: 2, ahead: 96, tries: 6 },
   hunter: { delay: 0, think: 1, err: 0, blind: 0, know: 1, pick: 0 },
 };
 const LAZY = {
   still: () => [CX, CY - 60],
   orbit: run => { const a = run.t / 60 * 3.4 + run.n; return [CX + Math.cos(a) * 66, CY + Math.sin(a) * 66]; },
+  wide: run => { const a = run.t / 60 * 2.4 + run.n * 0.7; return [CX + Math.cos(a) * 100, CY + Math.sin(a) * 110]; },
   same: run => { const a = run.t / LOOP * TAU * 2; return [CX + Math.cos(a) * 110, CY + Math.sin(a) * 150]; },
   shake: run => { const r = rng(run.seed + run.n * 997 + Math.floor(run.t / 24)); return [r() * W, r() * H]; },
 };
 export const BOTS = [...Object.keys(LAZY), 'novice', 'middle', 'master'];
 
 // Воображаемая копия: можно шагать вперёд, настоящая партия не изменится.
-const quiet = () => {}, blank = () => ({ kills: 0, bestFlash: 0, byFoe: {}, byMatch: {}, used: {} });
+const quiet = () => {}, blank = () => ({ kills: 0, bestFlash: 0, byFoe: {}, byMatch: {}, leakBy: {}, used: {} });
 export function imagine(run, unseen) {
   const c = Object.assign(Object.create(Run.prototype), run), twin = new Map();
   c.emit = quiet; c.stats = blank();
@@ -39,7 +41,7 @@ export function imagine(run, unseen) {
   c.pools = run.pools.map(p => ({ ...p, by: twin.get(p.by) || null }));
   c.props = run.props.map(p => ({ ...p })); c.booms = [];
   if (run.dust) c.dust = run.dust.map(d => ({ ...d }));
-  if (run.boss) c.boss = { ...run.boss, aim: run.boss.aim && { ...run.boss.aim } };
+  if (run.boss) c.boss = { ...run.boss, aim: run.boss.aim && { ...run.boss.aim }, threads: run.boss.threads && run.boss.threads.map(h => ({ ...h })) };
   c.pairs = run.pairs.slice(); c.leaked = new Set(run.leaked);
   return c;
 }
@@ -51,8 +53,8 @@ function forecast(run) {
 }
 
 // Где тень будет через dt тиков.
-const G = {};
-function peek(run, e, dt) { Object.assign(G, e); G.p = Math.min(1, e.p + dt / e.dur); e.def.move(G, run); return G; }
+const G = { a: 0, c: 1, s: 0, side: 1, R: 0, p: 0, x: 0, y: 0 };
+function peek(run, e, dt) { G.a = e.a; G.c = e.c; G.s = e.s; G.side = e.side; G.R = e.R; G.p = Math.min(1, e.p + dt / e.dur); e.def.move(G, run); return G; }
 const pace = (run, f) => SPEED * (f.def.speed || 1) * run.mods.speed;
 function lead(run, f, e) {
   let dt = Math.hypot(e.x - f.x, e.y - f.y) / pace(run, f), g = e;
@@ -72,7 +74,7 @@ class Pilot {
   rate(run, f, e) {
     if (e.shut || e.ghost) return 0.0001;
     const [, , dt] = lead(run, f, e), p = Math.min(1, e.p + dt / e.dur), burn = e.def.armor && !f.def.pierce ? 0.05 : f.burn;
-    const kill = e.hp * (1 + run.hard * p) / burn, slack = e.dur * (1 - e.p) - dt - kill * 0.7;
+    const kill = e.hp * (1 + run.hard * p * p * (1 - (f.def.keen || 0))) / burn, slack = e.dur * (1 - e.p) - dt - kill * 0.7;
     return this.need(e) * e.bite * (slack < 0 ? 0.25 : 1 + Math.max(0, 1 - slack / 240)) / (dt + kill + 25);
   }
   best(run, f, not) {
@@ -86,8 +88,8 @@ class Pilot {
       const f = run.live; let e = m.uid === undefined ? run.foes.find(x => x.uid === uid) : run.foes.find(x => x.uid === m.uid);
       if (!e || e.dead) { if (!m.at || run.t - m.at > 12) { m.at = run.t; e = this.best(run, f); m.uid = e ? e.uid : -1; } }
       if (!e) return [f.x, f.y];
-      const [x, y] = lead(run, f, e);
-      return [x, y];
+      if (!m.to || run.t - m.seen > 5 || m.who !== e.uid) { m.to = lead(run, f, e); m.seen = run.t; m.who = e.uid; m.ex = e.x; m.ey = e.y; }
+      return [m.to[0] + (e.x - m.ex) * 0.5, m.to[1] + (e.y - m.ey) * 0.5];
     };
   }
   point(x, y, then) { return (run, m) => { const f = run.live; if (m.done || Math.hypot(f.x - x, f.y - y) < 6) { m.done = true; return then ? then(run, m) : [x, y]; } return [x, y]; }; }
@@ -119,7 +121,7 @@ class Pilot {
     out.push(this.point(f.x, f.y));
     const lead1 = top[0] && top[0][1], lead2 = top[1] && top[1][1];
     if (lead1) {
-      if (id === 'lasso' || this.s.tries > 6) for (const R of id === 'lasso' ? [34, 52, 74] : [40]) out.push(this.circle(lead1.uid, R));
+      if (id === 'lasso' || this.s.tries > 5) for (const R of id === 'lasso' ? [34, 52, 74] : [40]) out.push(this.circle(lead1.uid, R));
       if (id === 'comet' || id === 'long' || id === 'sulfur' || id === 'bolt') { out.push(this.sweep(lead1.uid)); if (lead2) out.push(this.sweep(lead2.uid)); }
       if (f.clone) for (const [, e] of top.slice(0, 3)) { const uid = e.uid; out.push((r, m) => { const g = r.foes.find(x => x.uid === uid); return g ? [W - g.x, H - g.y] : this.chase(-1)(r, m); }); }
       const [x, y] = lead(run, f, lead1); out.push(this.point((x + CX) / 2, (y + CY) / 2, this.chase(lead1.uid)));
@@ -128,7 +130,7 @@ class Pilot {
     const spots = [];
     for (const dt of [14, 28, 44, 62]) {
       const t = run.t + dt; if (t >= LOOP - 2) break;
-      const at = run.foes.map(e => { const g = peek(run, e, dt); return [g.x, g.y, this.need(e) * e.bite * Math.min(1, 45 / (e.hp * (1 + run.hard * g.p)))]; });
+      const at = run.foes.map(e => { const g = peek(run, e, dt); return [g.x, g.y, this.need(e) * e.bite * Math.min(1, 45 / (e.hp * (1 + run.hard * g.p * g.p)))]; });
       for (const g of run.flames) {
         if (g === f || t >= g.len) continue;
         const x = g.path[t * 2], y = g.path[t * 2 + 1];
@@ -140,10 +142,11 @@ class Pilot {
       }
     }
     spots.sort((a, b) => b[0] - a[0]);
-    for (const [, g, t] of spots.slice(0, this.s.tries > 6 ? 4 : 2)) out.push(this.meet(g, t));
+    for (const [, g, t] of spots.slice(0, this.s.tries > 5 ? 3 : 2)) out.push(this.meet(g, t));
     const b = run.boss;
-    if (b && !b.dead) out.push((r, m) => { const q = r.boss; return q && !q.dead ? (q.aim && !q.on && Math.hypot(r.live.x - q.aim.x, r.live.y - q.aim.y) < q.aim.r + 22 ? [q.aim.x + (r.live.x >= q.aim.x ? 1 : -1) * (q.aim.r + 26), q.aim.y] : [q.x, q.y]) : this.chase(-1)(r, m); });
-    if (run.hazards.some(h => !this.unseen.get(h)) || (b && b.aim) || run.warm < 0.4) {
+    if (b && !b.dead) out.push((r, m) => { const q = r.boss; if (q && !q.dead && q.threads && !q.on) { const h = q.threads.find(x => x.hp > 0); if (h) return [h.x, h.y0 + 50]; } return q && !q.dead ? (q.aim && !q.on && Math.hypot(r.live.x - q.aim.x, r.live.y - q.aim.y) < q.aim.r + 22 ? [q.aim.x + (r.live.x >= q.aim.x ? 1 : -1) * (q.aim.r + 26), q.aim.y] : [q.x, q.y]) : this.chase(-1)(r, m); });
+    const close = h => (h.kind === 'draft' ? Math.abs(h.y - f.y) < h.r + 40 : h.kind === 'wave' ? Math.abs(h.y - f.y) < h.r + 30 && Math.abs(h.x - f.x) < 170 : Math.hypot(h.x - f.x, h.y - f.y) < h.r + 110);
+    if (run.hazards.some(h => !this.unseen.get(h) && close(h)) || (b && b.aim && Math.hypot(b.aim.x - f.x, b.aim.y - f.y) < 140) || run.warm < 0.4) {
       out.push(this.point(CX, CY)); for (const [dx, dy] of [[70, 0], [-70, 0], [0, 80], [0, -80]]) out.push(this.point(Math.max(10, Math.min(W - 10, f.x + dx)), Math.max(10, Math.min(H - 10, f.y + dy)), this.chase(-1)));
     }
     if (id === 'storm' || id === 'phoenix') for (const h of run.hazards) if (h.kind !== 'draft' && Math.hypot(h.x - f.x, h.y - f.y) < 160) { out.push(this.point(h.x, h.y, this.chase(-1))); break; }
@@ -216,26 +219,38 @@ function pick(run, level, r) {
   return best;
 }
 
+// Пустышка: спичка без огня. С ней сравниваем вклад остальных.
+const DUD = { id: 'dud', burn: 0, trail: 0, flash: 0 };
+function strike(run, id) {
+  if (id !== 'dud') return run.strike(id);
+  run.strike('plain'); run.live.type = 'dud'; run.live.def = DUD;
+  for (const f of run.flames) run.rewind(f);
+}
+
 // Сыграть партию. force: { номер петли: id спички }, tweak(run) правит партию до начала.
 export function play(bot, opt, { force, tweak } = {}) {
   const run = new Run(opt), r = rng(opt.seed + 5), lazy = LAZY[bot], pilot = lazy ? null : new Pilot(run, SKILL[bot], opt.seed * 31 + 7);
   if (tweak) tweak(run);
   for (let guard = 0; run.phase !== 'won' && run.phase !== 'lost' && guard < LOOP * 60; guard++) {
-    if (run.phase === 'choose') run.strike((force && force[run.n]) || pick(run, lazy ? 0 : pilot.s.pick, r));
+    if (run.phase === 'choose') strike(run, (force && force[run.n]) || pick(run, lazy ? 0 : pilot.s.pick, r));
     const a = !run.live || !run.live.on ? [0, 0] : lazy ? lazy(run) : pilot.aim();
     run.step(a[0], a[1]); run.events.length = 0;
   }
   return run;
 }
 
-// Одна работа для потока: { bot, box, heat, seed, pool, mods, endless, force, noBoss } -> числа.
+// Одна работа для потока: { bot, box, heat, seed, pool, mods, endless, force, noBoss, world, hp } -> числа.
 export function job(o) {
-  const run = play(o.bot, { box: o.box, heat: o.heat || 0, seed: o.seed, pool: o.pool || ALL, mods: { speed: 1.08, ...o.mods }, endless: o.endless },
-    { force: o.force, tweak: o.noBoss ? run => { run.bossAt = 99; run.candle = run.candleMax = 1e6; } : null });
+  if (o.world) Object.assign(BOXES.find(b => b.id === o.box), o.world);      // проба других чисел мира
+  const run = play(o.bot, { box: o.box, heat: o.heat || 0, seed: o.seed, pool: o.pool || ALL, mods: { speed: 1.08, ...o.mods }, endless: o.endless, heats: o.heats },
+    { force: o.force, tweak(run) {
+      if (o.hp) run.bossHp = () => ({ hp: o.hp, max: o.hp });
+      if (o.noBoss) { run.bossAt = 99; run.candle = run.candleMax = 1e6; run.loops = o.loops || 12; }
+    } });
   const s = run.stats;
-  return { won: run.phase === 'won' ? 1 : 0, n: run.n + 1, left: run.left || 0, wax: run.candle, lostWax: run.candleMax - run.candle, score: run.score, flash: s.flashes, live: s.liveFlashes, outs: s.outs, kills: s.kills, leaks: s.leaks, clean: s.perfect, byFoe: s.byFoe, boss: run.boss ? run.boss.hp / run.boss.max : run.phase === 'won' ? 0 : 1, rule: s.rule, lvl: s.maxLvl };
+  return { won: run.phase === 'won' ? 1 : 0, n: run.n + 1, left: run.left || 0, wax: run.candle, lostWax: run.candleMax - run.candle, score: run.score, flash: s.flashes, live: s.liveFlashes, bright: s.bright, outs: s.outs, kills: s.kills, leaks: s.leaks, clean: s.perfect, byFoe: s.byFoe, leakBy: s.leakBy, boss: run.boss ? run.boss.hp / run.boss.max : run.phase === 'won' ? 0 : 1, rule: s.rule, lvl: s.maxLvl, bit: s.bit, why: run.flames.map(f => f.why || '') };
 }
-export async function bench(jobs, threads = Math.max(2, Math.min(10, availableParallelism() - 2))) {
+export async function bench(jobs, threads = Math.max(2, Math.min(6, availableParallelism() >> 1))) {
   const out = new Array(jobs.length); let next = 0;
   await Promise.all(Array.from({ length: Math.min(threads, jobs.length) }, () => new Promise((ok, bad) => {
     const w = new Worker(new URL(import.meta.url)), give = () => { if (next < jobs.length) { const i = next++; w.postMessage([i, jobs[i]]); } else { w.terminate(); ok(); } };

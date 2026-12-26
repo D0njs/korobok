@@ -16,7 +16,7 @@ export class Fx {
     this.R = R; this.seed = 7;
     this.p = pool(N, F);
     this.pops = pool(32, 9);                      // свет: x y r сила rgb t длит
-    this.rings = pool(24, 10);                    // x y r t длит вид a rgb
+    this.rings = pool(32, 11); this.top = 1;      // x y r t длит вид a rgb слой (0: под тенями)
     this.ghosts = pool(48, 8); this.kinds = new Array(48).fill('mote'); this.sets = new Array(48).fill(INKS.old);
     this.zaps = pool(16, 9);                      // x y x2 y2 t длит rgb
     this.pushes = pool(4, 5); this.kills = new Float32Array(600 * 3); this.killN = 0; this.quake = 0; this.loopN = -1; this.late = pool(12, 4); this.loops = pool(6, 4);
@@ -37,7 +37,7 @@ export class Fx {
   drop(x, y, vx, vy, size, life, r, g, b) { this.part(x, y, vx, vy, life, size, DROP, r, g, b, 0.2, 150); }
   glint(x, y, size, c) { this.part(x, y, 0, 0, 0.42, size, GLINT, c[0], c[1], c[2], 0, 0); }
   pop(x, y, r, i, c, dur) { const o = this.pops.add(), d = this.pops.d; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = i; d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2]; d[o + 7] = dur; d[o + 8] = dur; }
-  ring(x, y, r, dur, type, a, c, k = 1) { const o = this.rings.add(), d = this.rings.d; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = 0; d[o + 4] = dur; d[o + 5] = type; d[o + 6] = a; d[o + 7] = c[0] * k; d[o + 8] = c[1] * k; d[o + 9] = c[2] * k; }
+  ring(x, y, r, dur, type, a, c, k = 1) { const o = this.rings.add(), d = this.rings.d; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = 0; d[o + 4] = dur; d[o + 5] = type; d[o + 6] = a; d[o + 7] = c[0] * k; d[o + 8] = c[1] * k; d[o + 9] = c[2] * k; d[o + 10] = this.top; }
   zap(x, y, x2, y2, dur, c) { const o = this.zaps.add(), d = this.zaps.d; d[o] = x; d[o + 1] = y; d[o + 2] = x2; d[o + 3] = y2; d[o + 4] = d[o + 5] = dur; d[o + 6] = c[0]; d[o + 7] = c[1]; d[o + 8] = c[2]; }
   push(x, y, r, v) { const o = this.pushes.add(), d = this.pushes.d; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = v; d[o + 4] = 1; }
   burst(x, y, n, v, size, life, c) { for (let i = 0; i < n; i++) { const a = this.r() * TAU, q = v * (0.35 + this.r() * 0.75); this.spark(x, y, cos(a) * q, sin(a) * q, size, life, c[0], c[1], c[2]); } }
@@ -56,13 +56,22 @@ export class Fx {
         const K = (this.killN % 600) * 3; this.kills[K] = this.R.now; this.kills[K + 1] = e.x; this.kills[K + 2] = e.y; this.killN++;
         break;
       }
-      case 'flash': {
-        const c = e.live ? SUN : FIRE, r = e.live ? 74 : 54;
-        this.ring(e.x, e.y, r * 1.18, 0.46, 5, 15, c); this.ring(e.x, e.y, r * 1.9, 0.5, 4, 0.10, WHITE); this.ring(e.x, e.y, r * 1.5, 0.34, 12, 26, SUN);
-        this.pop(e.x, e.y, 340, 2.3 * (calm ? 0.42 : 1), PALE, e.live ? 0.62 : 0.42); this.burst(e.x, e.y, e.live ? 70 : 34, 330, 1.9, 0.6, SUN); this.push(e.x, e.y, 130, 820); this.quake = Math.max(this.quake, (e.live ? 7 : 3.5) * m);
+      case 'flash': {                              // своя встреча: печатная вспышка на пол-стола; чужие вспыхивают под тенями и тише
+        const w = e.power ?? 1, z = 0.45 + 0.55 * w, r = 40 + 34 * w;
+        if (e.live) {
+          this.ring(e.x, e.y, r * 1.42, 0.40, 5, 13, RED); this.ring(e.x, e.y, r * 1.12, 0.50, 5, 17, GOLD); this.ring(e.x, e.y, r * 2.0, 0.5, 4, 0.07, SUN); this.ring(e.x, e.y, r * 1.75, 0.36, 12, 26, SUN);
+          this.pop(e.x, e.y, 340 * z, 2.0 * z * (calm ? 0.42 : 1), PALE, 0.62); this.burst(e.x, e.y, 70 * z, 330 * z, 1.9, 0.6, SUN); this.push(e.x, e.y, 130, 820 * z); this.quake = Math.max(this.quake, 7 * m * z);
+        } else {
+          this.top = 0; this.ring(e.x, e.y, r * 0.78, 0.36, 5, 11, FLAME); this.ring(e.x, e.y, r * 1.15, 0.36, 4, 0.05, FIRE, 0.7); this.top = 1;
+          this.pop(e.x, e.y, 170 * z, 0.95 * z * (calm ? 0.5 : 1), FIRE, 0.36); this.burst(e.x, e.y, 14 * z, 200 * z, 1.5, 0.45, SUN);
+        }
         break;
       }
-      case 'boom': { const r = e.r || 60; this.ring(e.x, e.y, r * 1.12, 0.42, 5, 11, EMBER); this.ring(e.x, e.y, r * 1.6, 0.5, 4, 0.12, FIRE); this.pop(e.x, e.y, r * 3, 1.9 * (calm ? 0.45 : 1), FIRE, 0.5); this.burst(e.x, e.y, 46, r * 4, 1.8, 0.6, FIRE); this.push(e.x, e.y, r * 1.6, 700); for (let k = 0; k < 8; k++) this.puff(e.x, e.y, (this.r() - 0.5) * 110, (this.r() - 0.5) * 110, 16, 0.9, 0.5); this.quake = Math.max(this.quake, 6 * m); break; }
+      case 'boom': {
+        const r = e.r || 60, f = this.R.cast.run && this.R.cast.run.live, own = !!f && Math.hypot(f.x - e.x, f.y - e.y) < 6, k = own ? 1 : 0.55;
+        this.top = own ? 1 : 0; this.ring(e.x, e.y, r * (own ? 1.12 : 0.8), 0.42, 5, 11, own ? EMBER : FLAME); this.ring(e.x, e.y, r * 1.12, 0.45, 4, own ? 0.09 : 0.05, FIRE, own ? 1 : 0.7); this.top = 1;
+        this.pop(e.x, e.y, r * (own ? 3 : 2.2), 1.7 * k * (calm ? 0.45 : 1), FIRE, 0.5); this.burst(e.x, e.y, 46 * k, r * 4 * k, 1.8, 0.6, FIRE); this.push(e.x, e.y, r * 1.6, 700 * k); for (let i = 0; i < 8 * k; i++) this.puff(e.x, e.y, (this.r() - 0.5) * 110, (this.r() - 0.5) * 110, 16, 0.9, 0.5); if (own) this.quake = Math.max(this.quake, 6 * m); break;
+      }
       case 'leak': {
         const n = Math.min(4, e.bite || 1), x = e.x, y = e.y; this.R.cast.duck = Math.min(1, 0.55 + n * 0.2); this.quake = Math.max(this.quake, (2.5 + n * 1.6) * m);
         this.ring(CX, CY, 96, 0.55, 4, 0.16, BLOOD); this.pop(CX, CY, 210, 0.9, BLOOD, 0.45);
@@ -100,6 +109,9 @@ export class Fx {
       case 'swoop': for (let k = 0; k < 16; k++) this.ash(e.x + (this.r() - 0.5) * 60, e.y + (this.r() - 0.5) * 60, 120); this.push(e.x, e.y, 110, 500); break;
       case 'snap': this.quake = Math.max(this.quake, 7 * m); this.ring(e.x, e.y, (e.r || 56) * 1.2, 0.35, 12, 20, WHITE); this.ring(e.x, e.y, (e.r || 56) * 1.4, 0.4, 4, 0.12, COLD); break;
       case 'crack': this.quake = Math.max(this.quake, 6 * m); this.ring(e.x, e.y, 84, 0.5, 5, 9, COLD); this.pop(e.x, e.y, 220, 1.2 * (calm ? 0.5 : 1), COLD, 0.5); for (let k = 0; k < 26; k++) { const a = this.r() * TAU, v = 60 + this.r() * 190; this.part(e.x, e.y, cos(a) * v, sin(a) * v, 0.9, 3 + this.r() * 4, ASH, 0.9, 1.3, 1.6, 1.4, 120); } break;
+      case 'thread': this.ring(e.x, e.y, 40, 0.4, 5, 9, SUN); this.pop(e.x, e.y, 150, 1.1 * (calm ? 0.5 : 1), SUN, 0.4); for (let k = 0; k < 26; k++) this.spark(e.x, e.y + (this.r() - 0.5) * 100, (this.r() - 0.5) * 120, (this.r() - 0.5) * 120, 1.4, 0.5, 1, 0.8, 0.4); break;
+      case 'fall': this.quake = Math.max(this.quake, 9 * m); this.ring(e.x, e.y + 70, 120, 0.6, 4, 0.14, WHITE); this.pop(e.x, e.y + 70, 240, 1.0 * (calm ? 0.5 : 1), PALE, 0.5); for (let k = 0; k < 16; k++) this.puff(e.x + (this.r() - 0.5) * 90, e.y + 80, (this.r() - 0.5) * 120, -20 - this.r() * 30, 14, 1.0, 0.5); break;
+      case 'balk': this.R.cast.surge = 0.9; this.ring(CX, CY - 20, 64, 0.5, 5, 12, SUN); this.ring(CX, CY - 20, 92, 0.6, 4, 0.10, WHITE); this.pop(CX, CY - 20, 240, 1.2 * (calm ? 0.5 : 1), SUN, 0.5); this.burst(CX, CY - 24, 30, 230, 1.6, 0.6, SUN); break;
       case 'heat': this.ring(CX, CY - 20, 260, 1.0, 5, 24, EMBER); this.pop(CX, CY - 20, 420, 1.0, EMBER, 0.9); break;
       case 'bossDead': {
         const b = this.R.cast.run && this.R.cast.run.boss; this.bossDead = b && { b, x: this.R.cast.bx, y: this.R.cast.by, t: 0, T: this.R.now };
@@ -138,11 +150,11 @@ export class Fx {
       else if (type === GLINT) R.shape(1, x, y, z * sin(u * Math.PI), z * sin(u * Math.PI), u * 1.5, 5, 0, 4, r, g, b, 1);
     }
     for (let o = 0, q = this.pops.d; o < q.length; o += 9) if (q[o + 7] > 0) { q[o + 7] -= dt; const u = Math.max(0, q[o + 7] / q[o + 8]); if (u > 0) R.light(q[o], q[o + 1], q[o + 2] * (0.75 + 0.25 * u), q[o + 3] * u * u, q[o + 4], q[o + 5], q[o + 6], 0.03); }
-    for (let o = 0, q = this.rings.d; o < q.length; o += 10) if (q[o + 4] > 0) {
+    for (let o = 0, q = this.rings.d; o < q.length; o += 11) if (q[o + 4] > 0) {
       const u = (q[o + 3] += dt) / q[o + 4]; if (u >= 1) { q[o + 4] = 0; continue; }
       const e = 1 - (1 - u) ** 3, type = q[o + 5], r = q[o + 2] * (type === 5 ? 0.55 + 0.45 * Math.min(1, e * 1.4) : 0.2 + 0.8 * e);
-      R.shape(1, q[o], q[o + 1], r, r, type === 5 ? o * 0.7 : 0, type, type === 4 ? q[o + 6] * (1 - u) + 0.02 : type === 5 ? Math.max(0, u * 1.5 - 0.35) : o * 0.1, type === 4 ? o : q[o + 6] || 9, q[o + 7], q[o + 8], q[o + 9], type === 5 ? 1 : 1 - u);
-      if (type === 5) R.shape(1, q[o], q[o + 1], r * 1.7, r * 1.7, 0, 0, 0, 0, q[o + 7], q[o + 8], q[o + 9], 0.55 * (1 - u));
+      const up = q[o + 10]; if (type === 5) R.shape(up, q[o], q[o + 1], r * 1.5, r * 1.5, 0, 0, 0, 0, q[o + 7], q[o + 8], q[o + 9], 0.42 * (1 - u));
+      R.shape(up, q[o], q[o + 1], r, r, type === 5 ? o * 0.7 : 0, type, type === 4 ? q[o + 6] * (1 - u) + 0.02 : type === 5 ? Math.max(0, u * 1.5 - 0.35) : o * 0.1, type === 4 ? o : q[o + 6] || 9, q[o + 7], q[o + 8], q[o + 9], type === 5 ? 1 : 1 - u);
     }
     for (let o = 0, q = this.ghosts.d; o < q.length; o += 8) if (q[o + 3] > 0) {
       q[o + 3] -= dt; const u = 1 - Math.max(0, q[o + 3] / 0.52), i = o / 8, r = q[o + 2] * (1 + 0.12 * u); if (u >= 1) continue;
@@ -167,5 +179,6 @@ export class Fx {
   }
 }
 const FIRE = [1, 0.55, 0.18], SUN = [1, 0.80, 0.34], WHITE = [1, 0.96, 0.86], PALE = [1, 0.90, 0.70], EMBER = [1, 0.34, 0.14], BLOOD = [1, 0.18, 0.12], COLD = [0.55, 0.82, 1];
+const RED = [0.88, 0.25, 0.14], GOLD = [0.95, 0.70, 0.20], FLAME = [0.92, 0.46, 0.14];
 const LILAC = [0.72, 0.66, 1], DUST = [1, 0.74, 0.40], TEAL = [0.40, 0.92, 0.92];
 const GOLDS = [SUN, FIRE, [1, 0.42, 0.36], [0.62, 0.9, 1], [1, 0.95, 0.75]];

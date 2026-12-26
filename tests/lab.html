@@ -14,13 +14,12 @@ body.game { overflow: hidden; height: 100vh; }
 .sheet { display: flex; flex-wrap: wrap; gap: 14px; padding: 14px; align-items: flex-end; } .sheet figure { margin: 0; text-align: center; } canvas { display: block; }
 </style></head>
 <body>
+<script>addEventListener('error', () => { window.labFail = true; }); addEventListener('unhandledrejection', () => { window.labFail = true; });</script>
 <script type="module">
-globalThis.process ??= { argv: [] };
 const q = new URLSearchParams(location.search), get = (k, d) => q.get(k) ?? d, num = (k, d) => +(q.get(k) ?? d);
 const shot = q.has('shot'), view0 = get('view', 'game');
 const V = '?' + (shot ? 'v=1' : Date.now());
 const { Run, LOOP, CX, CY } = await import('../src/sim.js');
-const { BOTS } = await import('./bots.mjs');
 const { MATCHES } = await import('../src/matches.js');
 const { BOXES } = await import('../src/boxes.js');
 const { FOES } = await import('../src/foes.js');
@@ -29,7 +28,21 @@ await document.fonts.load('900 20px Sofia', 'Ая'); await document.fonts.load('
 const T = 1 / 60, el = (t, p) => document.body.appendChild(Object.assign(document.createElement(t), p));
 
 function newRun(box, seed) { return new Run({ box: BOXES.some(b => b.id === box) ? box : BOXES[0].id, heat: num('heat', 0), seed, pool: get('pool') ? get('pool').split(',') : MATCHES.map(m => m.id), mods: {}, endless: q.has('endless') }); }
-function aim(run) { return run.live && run.live.on ? BOTS[get('bot', 'hunter')](run) : [CX, CY]; }
+// Пилот стенда: гонится за опасной тенью с упреждением, но поворачивает плавно, как палец. Встречает прошлые спички ради вспышек.
+const hand1 = { vx: 0, vy: 0, n: -1 };
+function aim(run) {
+  const f = run.live; if (!f || !f.on) return [CX, CY];
+  if (hand1.n !== run.n) { hand1.n = run.n; hand1.vx = run.n % 2 ? 4 : -4; hand1.vy = -1; }
+  let x = CX + Math.cos(run.t * 0.02 + run.n * 1.7) * 105, y = CY + Math.sin(run.t * 0.023 + run.n) * 165, bs = 1e9;
+  for (const e of run.foes) { if (e.shut || e.ghost) continue; const d = Math.hypot(e.x - f.x, e.y - f.y), s = d + (1 - e.p) * 170 - (e.fresh || e.debt ? 60 : 0); if (s < bs) { bs = s; x = e.x + (CX - e.x) * 0.06; y = e.y + (CY - e.y) * 0.06; } }
+  if (run.t % 240 > 150) for (const g of run.flames) if (g !== f && g.on && !g.home) { const i = Math.min(g.len - 1, run.t + 12) * 2, d = Math.hypot(g.path[i] - f.x, g.path[i + 1] - f.y); if (d < 90 && d * 1.2 < bs) { bs = d; x = g.path[i]; y = g.path[i + 1]; } }
+  if (run.boss && !run.boss.dead && run.boss.on && run.t % 200 < 120) { x = run.boss.x + Math.cos(run.t * 0.06) * 24; y = run.boss.y + Math.sin(run.t * 0.06) * 24; }
+  for (const h of run.hazards) { const band = h.kind === 'draft' || h.kind === 'wave', dx = band ? 0 : f.x - h.x, dy = f.y - h.y, d = Math.hypot(dx, dy); if (d < h.r + 34) { x = f.x + dx / (d || 1) * 70; y = f.y + (dy / (d || 1) || 1) * 70; } }
+  const d = Math.hypot(x - f.x, y - f.y) || 1, v = Math.min(4.7, 1.5 + d * 0.12), k = 0.10;
+  hand1.vx += ((x - f.x) / d * v - hand1.vx) * k; hand1.vy += ((y - f.y) / d * v - hand1.vy) * k;
+  if (f.x + hand1.vx * 9 < 14 || f.x + hand1.vx * 9 > 346) hand1.vx *= 0.8; if (f.y + hand1.vy * 9 < 20 || f.y + hand1.vy * 9 > 580) hand1.vy *= 0.8;
+  return [f.x + hand1.vx, f.y + hand1.vy];
+}
 function pick(run) { return get('match') && run.n === num('loop', 0) ? get('match') : run.offer[(run.n * 7 + num('seed', 3)) % run.offer.length]; }
 
 if (view0 === 'game') {
@@ -41,7 +54,7 @@ if (view0 === 'game') {
   R.setBox(box); R.resize();
   const view = { mode, rewind: 0, alpha: 1, calm: q.has('calm') };
   let run = newRun(box, num('seed', 3));
-  const step = (send = true) => { const [x, y] = aim(run); run.step(x, y); if (!q.has('mortal')) { if (run.candle < num('wax', 7)) run.candle = num('wax', 7); if (run.phase === 'lost') run.phase = 'burn'; } if (send) for (const e of run.events) R.event(e); run.events.length = 0; };
+  const step = (send = true) => { const [x, y] = aim(run); run.step(x, y); if (!q.has('mortal')) { if (run.candle < num('wax', 7)) run.candle = num('wax', 7); if (run.phase === 'lost') run.phase = 'burn'; if (run.boss) run.boss.hp = Math.max(run.boss.hp, run.boss.max * 0.6); } if (send) for (const e of run.events) R.event(e); run.events.length = 0; };
   const toLoop = n => { let g = 0; while (run.n < n && g++ < 9e4) { if (run.phase === 'choose') run.strike(pick(run)); step(false); if (run.phase === 'won') break; } };
   const paint = (n, m, f) => { view.mode = m; for (let i = 0; i < n; i++) { if (f) f(i / Math.max(1, n - 1)); R.frame(run, view, T); } };
   if (shot) {
@@ -55,6 +68,11 @@ if (view0 === 'game') {
           step(); if (run.phase === 'choose' || run.phase === 'won') break; paint(1, 'burn');
           if (mode === 'burn' && !q.has('flash') && run.t >= t) break;
           if (q.has('flash') && run.t > 200) { if (flashed) { if (++flashed > num('flash', 1) + 3) break; } else if (run.booms.some(b => b.flash && b.age < 2)) flashed = 1; }
+        }
+        if (q.has('zoo')) {                              // все беды сразу: слева предупреждение, справа действие
+          const { HAZARDS } = await import('../src/hazards.js'), put = (kind, s, k) => { const h = HAZARDS[kind].make(run, s); h.wait = Math.round(h.wait0 * k); return h; };
+          run.hazards = [put('drop', { x: 60 }, 0.5), put('drop', { x: 280, y: 150 }, 0), put('frost', { x: 80, y: 190 }, 0.5), put('frost', { x: 280, y: 215 }, 0), put('spot', { x: 70, y: 330, vx: 1.6 }, 0.4), put('spot', { x: 290, y: 330 }, 0), put('draft', { y: 430, dir: 1 }, 0.4), put('draft', { y: 500, dir: -1 }, 0), put('wave', { y: 60, dir: 1 }, 0.4), Object.assign(put('wave', { y: 590, dir: -1, r: 60 }, 0), { x: 210 })];
+          run.foes = []; paint(8, 'burn');
         }
         if (mode === 'rewind') { while (run.phase !== 'choose') { step(); paint(1, 'burn'); } const k = num('rewind', 0.45); paint(Math.round(51 * k), 'rewind', u => { view.rewind = u * k; }); }
         if (mode === 'won') { run.phase = 'won'; R.event({ type: 'won', x: CX, y: CY }); paint(num('frames', 110), 'end'); }
@@ -104,7 +122,7 @@ async function SHEETS() {
       for (const k of KINDS) for (let f = 0; f < num('frames', 2); f++) fig(box, sz, sz, (g, c) => { g.translate(sz / 2, sz / 2); g.scale(sz / 2 / SPAN, sz / 2 / SPAN); drawFoe(g, k, f / 2); if (q.has('debt')) drawDebt(g); tint(c); }, k);
     },
     async icons() {
-      const { matchIcon, foeIcon } = await import('../src/icons.js'), { KINDS } = await import('../src/art-foes.js'), a = sheet(), b = sheet();
+      const { matchIcon, foeIcon } = await import('../src/icons.js'), { KINDS } = await import('../src/art-foes.js'), a = sheet(), b = sheet(); a.style.background = 'linear-gradient(#3b2415,#5a3a22)';
       const ids = 'plain long fat spark storm banger lasso mirror lantern sulfur bolt cold magnet comet gold twin stub phoenix ember beacon needle wax moon slow'.split(' ');
       for (const id of ids) { const m = MATCHES.find(x => x.id === id), c = matchIcon(id, m ? m.color : '#ffb347', 112 * dpr), f = document.createElement('figure'); c.style.width = '112px'; f.append(c, id); a.append(f); }
       for (const id of KINDS) { const c = foeIcon(id, 76 * dpr), f = document.createElement('figure'); c.style.width = '76px'; f.append(c, id); b.append(f); }
@@ -114,6 +132,24 @@ async function SHEETS() {
       WORLDS6.forEach((id, i) => fig(a, w, w * 1.3, g => drawLabel(g, 0, 0, w, w * 1.3, { box: id, title: names[i], n: i + 1, stars: i % 4 }), ''));
       WORLDS6.slice(0, 2).forEach((id, i) => fig(a, w, w * 1.3, g => drawLabel(g, 0, 0, w, w * 1.3, { box: id, title: names[i], n: i + 1, locked: true }), ''));
       for (const s of [180, 60]) fig(a, s, s, g => drawIcon(g, s), 'значок');
+    },
+    // Проверка звука: настоящая петля с событиями играет в OfflineAudioContext, цифры печатаются, запись отдаётся наружу.
+    async sound() {
+      const { createAudio } = await import('../src/audio.js'), box = get('box', 'kitchen'), loop = num('loop', 0), SR = 48000, dur = num('dur', 14), C = new OfflineAudioContext(2, SR * dur, SR), A = createAudio(C);
+      const run = newRun(box, num('seed', 3)); let g = 0; while (run.n < loop && g++ < 9e4) { if (run.phase === 'choose') run.strike(pick(run)); const [x, y] = aim(run); run.step(x, y); run.events.length = 0; run.candle = 9; }
+      A.setMusic(num('music', 1)); A.setSfx(num('sfx', 1)); A.setBox(box); A.mode(get('from', 'choose')); await A.ready(); A.unlock();
+      const said = {}, at = num('strike', 0.5), n0 = run.n; let i = 0, wound = 0;
+      const beat = () => {
+        const t = C.currentTime;
+        if (t >= at && run.phase === 'choose' && !wound) { run.strike(pick(run)); A.mode('burn'); for (const e of run.events) A.event(e); run.events.length = 0; }
+        else if (!wound && run.phase !== 'choose') for (let k = 0; k < (run.phase === 'after' ? 6 : 2) && !wound; k++) { const [x, y] = aim(run); run.step(x, y); A.tick(run); if (!q.has('mortal')) run.candle = Math.max(run.candle, 5); if (run.boss) run.boss.hp = Math.max(run.boss.hp, 40); for (const e of run.events) { said[e.type] = (said[e.type] || 0) + 1; A.event(e); } run.events.length = 0; if (run.phase === 'won' || run.phase === 'lost') { A.mode('end'); wound = 1e9; } else if (run.n !== n0) { A.mode('rewind'); wound = t; } }
+        else if (wound && t > wound + 0.85) { A.mode('choose'); wound = 1e9; }
+        if (get('ui') && t > 1 && !i++) A.ui(get('ui')); if (get('from') === 'title') wound = 1e9;
+      };
+      for (let t = 1 / 30; t < dur - 0.05; t += 1 / 30) C.suspend(t).then(() => { beat(); C.resume(); });
+      const r = await C.startRendering(), L = r.getChannelData(0), Q = r.getChannelData(1); window.pcm = [L, Q]; let pk = 0, e = 0, quiet = 0; const db = [];
+      for (let s = 0; s < dur; s++) { let v = 0; for (let j = s * SR; j < (s + 1) * SR; j++) { v += (L[j] * L[j] + Q[j] * Q[j]) / 2; pk = Math.max(pk, Math.abs(L[j]), Math.abs(Q[j])); } e += v; const d = 10 * Math.log10(v / SR + 1e-12); if (d < -60) quiet++; db.push(d.toFixed(0)); }
+      window.labInfo = `${box} петля ${loop + 1}: пик ${pk.toFixed(3)}, средняя ${(10 * Math.log10(e / L.length)).toFixed(1)} дБ, тихих секунд ${quiet}, по секундам ${db.join(' ')}, события ${JSON.stringify(said)}`; el('pre', { textContent: window.labInfo });
     },
     async snaps() {
       const { drawLabel } = await import('../src/label.js'), a = sheet(), names = ['Кухня', 'Чердак', 'Лес', 'Море', 'Театр', 'Метель'], w = num('lw', 176);

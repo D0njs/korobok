@@ -1,7 +1,7 @@
 // Атлас спрайтов 2048×2048 (три краски в каналах R, G, B) и рисунок стола для каждого мира.
 import { canvas, circ, ell, rect, smooth, seg, arc, rng, Press } from './art-kit.js';
 import { drawFoe, drawDebt, drawLead, KINDS, FRAMES, SPAN } from './art-foes.js';
-import { paintBoss, BOSS_CELLS } from './art-boss.js';
+import { paintBoss, BOSS_CELLS, BOSS } from './art-boss.js';
 import { WORLDS } from './art-worlds.js';
 
 export const A = 2048, CELL = 128;
@@ -11,7 +11,6 @@ export const UV = new Float32Array(256 * 4);
 const put = (i, x, y, w, h, pad = 1) => { UV[i * 4] = (x + pad) / A; UV[i * 4 + 1] = (y + pad) / A; UV[i * 4 + 2] = (x + w - pad) / A; UV[i * 4 + 3] = (y + h - pad) / A; return i; };
 for (let i = 0; i < 64; i++) put(i, (i % 16) * CELL, (i >> 4) * CELL, CELL, CELL);
 export const CANDLE = put(64, 0, 512, 128, 256), PUDDLE = put(65, 128, 512, 256, 128), DEBT = put(66, 128, 640, 128, 128), STICK = put(67, 384, 512, 64, 256), HEAD = put(68, 448, 512, 64, 64), LEAD = put(69, 512, 512, 128, 128), BURNER = put(70, 640, 512, 256, 256);
-export const BOSS = 80;
 for (let i = 0; i < BOSS_CELLS; i++) put(BOSS + i, (i % 4) * 512, 1024 + (i >> 2) * 512, 512, 512, 2);
 export const foeCell = (kind, frame) => (kindAt.get(kind) ?? KINDS.length - 1) * FRAMES + frame;
 export { SPAN };
@@ -62,17 +61,18 @@ function burner(g) {                               // 256×256: чугунная
   g.fillStyle = 'rgb(70,0,0)'; g.fill(circ(0, 0, 36)); ring(36, 3, 'rgb(190,110,0)'); g.fillStyle = 'rgb(255,170,0)'; g.fill(ell(-14, -16, 9, 4, -0.7));
 }
 
-export function buildAtlas(box) {
+export function buildAtlas() {
   const c = canvas(A, A), g = c.getContext('2d');
   KINDS.forEach((k, i) => { for (let f = 0; f < FRAMES; f++) { const n = i * FRAMES + f; at(g, (n % 16) * CELL, (n >> 4) * CELL, CELL, CELL, CELL / 2 / SPAN, q => drawFoe(q, k, f / FRAMES)); } });
   at(g, 0, 512, 128, 256, 1, candle); at(g, 128, 512, 256, 128, 1, puddle); at(g, 128, 640, 128, 128, 64 / SPAN, drawDebt);
   at(g, 384, 512, 64, 256, 1, stick); at(g, 448, 512, 64, 64, 1, head); at(g, 512, 512, 128, 128, 64 / SPAN, drawLead); at(g, 640, 512, 256, 256, 1, burner);
-  drawBossCells(g, box);
   return c;
 }
-export function drawBossCells(g, box) {
-  const w = WORLDS[box] || WORLDS.kitchen;
-  for (let i = 0; i < BOSS_CELLS; i++) at(g, (i % 4) * 512, 1024 + (i >> 2) * 512, 512, 512, 256, q => paintBoss(q, w.boss, i));
+// Нижняя половина атласа: части одного босса. Перерисовывается, когда приходит другой.
+export function buildBoss(kind) {
+  const c = canvas(A, A / 2), g = c.getContext('2d');
+  for (let i = 0; i < BOSS_CELLS; i++) at(g, (i % 4) * 512, (i >> 2) * 512, 512, 512, 256, q => paintBoss(q, kind, i));
+  return c;
 }
 
 // Рисунок стола. rect: видимая часть мира с запасом. Возвращает холст.

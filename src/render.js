@@ -3,7 +3,7 @@ import { W, H } from './sim.js';
 import { FOES } from './foes.js';
 import * as S from './shaders.js';
 import { program, Batch, Strip, texture, target, noiseTile } from './art-gl.js';
-import { buildAtlas, drawBossCells, paintWorld, paintRelief, UV, WORLDS, A } from './art.js';
+import { buildAtlas, buildBoss, paintWorld, paintRelief, UV, WORLDS, A } from './art.js';
 import { canvas as makeCanvas } from './art-kit.js';
 import { Cast } from './art-cast.js';
 import { Fx } from './art-fx.js';
@@ -61,9 +61,9 @@ export function createRenderer(canvas) {
       occs: new Batch(gl, quad, 2, 160), lights: new Batch(gl, quad, 2, 700), splats: new Batch(gl, quad, 2, 900), flames: new Batch(gl, quad, 3, 200),
       low: new Batch(gl, quad, 3, 700), high: new Batch(gl, quad, 3, 2700), sprites: new Batch(gl, quad, 6, 420), glow: new Strip(gl, 14000),
       noise: texture(gl, { w: n.size, h: n.size, data: n.data, wrap: gl.REPEAT, mip: true }),
-      atlasCanvas: buildAtlas(box), atlasBox: box, atlas: null, relief: null, occT: null, lightT: null, fire: [], bg: null,
+      atlas: null, boss: '', occT: null, lightT: null, fire: [], bg: null,
     };
-    G.atlas = texture(gl, { src: G.atlasCanvas, mip: true, premul: true });
+    const c = buildAtlas(); G.atlas = texture(gl, { src: c, mip: true, premul: true }); c.width = c.height = 0;
     shelf.clear(); shown = ''; dirty = true; sizes();
   }
 
@@ -95,11 +95,12 @@ export function createRenderer(canvas) {
     }
     shelf.delete(box); shelf.set(box, t);
     if (shelf.size > 3) { const [k, o] = shelf.entries().next().value; gl.deleteTexture(o.tex); gl.deleteTexture(o.relief); shelf.delete(k); }
-    if (G.atlasBox !== box) {
-      const g = G.atlasCanvas.getContext('2d'); g.clearRect(0, A / 2, A, A / 2); drawBossCells(g, box); G.atlasBox = box;
-      gl.bindTexture(gl.TEXTURE_2D, G.atlas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, G.atlasCanvas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D);
-    }
     G.bg = t; shown = box; dirty = false;
+  }
+
+  function bossCells(kind) {
+    if (G.boss === kind) return; G.boss = kind; const c = buildBoss(kind);
+    gl.bindTexture(gl.TEXTURE_2D, G.atlas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, A / 2, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); c.width = c.height = 0;
   }
 
   function use(p, sx, sy) { gl.useProgram(p.p); gl.uniform4fv(p.u.uView, R.view); if (p.u.uTime) gl.uniform1f(p.u.uTime, R.time % 3600); if (p.u.uShake) gl.uniform2f(p.u.uShake, sx, sy); if (p.u.uLs) gl.uniform2f(p.u.uLs, 1 / G.lightT.w, 1 / G.lightT.h); return p.u; }
@@ -124,12 +125,12 @@ export function createRenderer(canvas) {
       gl.enable(gl.BLEND); use(P.splat, 0, 0); G.splats.draw(); G.fire[0] = b; G.fire[1] = a;
     }
     into(null); gl.disable(gl.BLEND); bind(1, G.lightT.t); bind(4, G.bg.tex); bind(5, G.bg.relief); bind(6, G.atlas); bind(3, G.fire[0].t); bind(2, null);
-    u = use(P.bg, sx, sy); gl.uniform4fv(u.uBgRect, G.bg.rect); gl.uniform4f(u.uGrade, w.tile, w.bump, 0, 0); gl.uniform3fv(u.uNight, w.night); gl.uniform1f(u.uDay, R.day); gl.uniform1f(u.uHaze, w.haze ?? 0.06); full();
+    u = use(P.bg, sx, sy); gl.uniform4fv(u.uBgRect, G.bg.rect); gl.uniform4f(u.uGrade, w.tile, w.bump, w.gain || 0, 0); gl.uniform3fv(u.uNight, w.night); gl.uniform1f(u.uDay, R.day); gl.uniform1f(u.uHaze, w.haze ?? 0.06); full();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     use(P.shape, sx, sy); G.low.draw();
     use(P.ribbon, sx, sy); G.glow.draw();
     use(P.sprite, sx, sy); G.sprites.draw();
-    u = use(P.show, sx, sy); gl.uniform2f(u.uFs, 1 / G.fire[0].w, 1 / G.fire[0].h); full();
+    u = use(P.show, sx, sy); gl.uniform2f(u.uFs, 1 / G.fire[0].w, 1 / G.fire[0].h); gl.uniform1f(u.uFrost, R.frost); full();
     use(P.flame, sx, sy); G.flames.draw();
     use(P.shape, sx, sy); G.high.draw();
     gl.bindVertexArray(null);
@@ -158,6 +159,7 @@ export function createRenderer(canvas) {
       dt = dt > 0 ? Math.min(dt, 0.05) : 0; R.time += dt; R.calm = !!view.calm; R.now = run ? run.t : 0; R.day = 0; R.frost = 0;
       // смена мира прячется в темноту: свет опадает, стол меняется, свет возвращается
       if (dirty && (!shown || fade <= 0 || shown === box)) table();
+      bossCells(run && run.boss ? run.boss.kind : (WORLDS[shown] || WORLDS.kitchen).boss);
       fade = shown === box ? Math.min(1, fade + Math.max(real, 0.016) * 3.2) : Math.max(0, fade - Math.max(real, 0.016) * 7); R.fade = fade * fade;
       G.occs.n = G.lights.n = G.splats.n = G.flames.n = G.low.n = G.high.n = G.sprites.n = G.glow.n = 0;
       R.cast.frame(run, view, dt); R.fx.step(dt);

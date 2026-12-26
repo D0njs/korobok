@@ -5,34 +5,34 @@ import { FOES } from './foes.js';
 
 const TAU = Math.PI * 2;
 
-// foes: [вид, вес, с какой петли]; hazards: [беда, с какой петли]; base и grow: сколько теней в слое n.
+// foes: [вид, вес, с какой петли]; hazards: [беда, с какой петли, как часто]; base и grow: сколько теней в слое n, tough: насколько слой крепче предыдущего.
 export const BOXES = [
-  { id: 'kitchen', boss: 'snuffer', rule: 'burner', base: 3.4, grow: 0.7, foes: [['mote', 10, 0], ['moth', 6, 1], ['soot', 4, 3], ['ball', 3, 4]], hazards: [['drop', 1]] },
-  { id: 'attic', boss: 'queen', rule: 'dust', base: 3.8, grow: 0.8, foes: [['mote', 6, 0], ['moth', 8, 0], ['spider', 6, 1], ['soot', 4, 3]], hazards: [['draft', 1]] },
-  { id: 'forest', boss: 'owl', rule: 'wind', base: 3.8, grow: 0.75, foes: [['moth', 5, 0], ['bat', 8, 0], ['burr', 4, 2], ['beetle', 3, 3], ['ball', 3, 4]], hazards: [['draft', 1], ['drop', 3]] },
-  { id: 'sea', boss: 'angler', rule: 'beam', base: 3.9, grow: 0.8, foes: [['mote', 7, 0], ['spider', 5, 1], ['jelly', 6, 1], ['ball', 3, 4]], hazards: [['wave', 1], ['drop', 3]] },
-  { id: 'theatre', boss: 'puppet', rule: 'cheer', base: 3.9, grow: 0.8, foes: [['mote', 5, 0], ['twin', 7, 0], ['mask', 6, 1], ['moth', 4, 1], ['beetle', 3, 4]], hazards: [['spot', 1]] },
-  { id: 'blizzard', boss: 'winter', rule: 'warmth', base: 3.9, grow: 0.8, foes: [['flake', 9, 0], ['mote', 4, 0], ['wolf', 6, 1], ['soot', 4, 3], ['burr', 3, 4]], hazards: [['frost', 1], ['draft', 3]] },
+  { id: 'kitchen', boss: 'snuffer', rule: 'burner', base: 3.4, grow: 0.7, tough: 0.23, foes: [['mote', 10, 0], ['moth', 6, 1], ['soot', 4, 3], ['ball', 3, 4]], hazards: [['drop', 1, 0.9]] },
+  { id: 'attic', boss: 'queen', rule: 'dust', base: 3.8, grow: 0.8, tough: 0.2, foes: [['mote', 8, 0], ['moth', 6, 0], ['spider', 6, 1], ['soot', 4, 3]], hazards: [['draft', 1, 0.6]] },
+  { id: 'forest', boss: 'owl', rule: 'wind', base: 3.8, grow: 0.75, tough: 0.18, foes: [['mote', 5, 0], ['moth', 3, 1], ['bat', 8, 0], ['burr', 4, 2], ['beetle', 3, 3], ['ball', 3, 4]], hazards: [['draft', 1, 0.4], ['drop', 3, 0.4]] },
+  { id: 'sea', boss: 'angler', rule: 'beam', base: 3.9, grow: 0.8, tough: 0.2, foes: [['mote', 7, 0], ['spider', 5, 1], ['jelly', 6, 1], ['ball', 3, 4]], hazards: [['wave', 1, 0.6], ['drop', 3, 0.5]] },
+  { id: 'theatre', boss: 'puppet', rule: 'cheer', base: 3.9, grow: 0.8, tough: 0.2, foes: [['mote', 5, 0], ['twin', 7, 0], ['mask', 6, 1], ['moth', 4, 1], ['soot', 3, 4]], hazards: [['spot', 1, 0.6]] },
+  { id: 'blizzard', boss: 'winter', rule: 'warmth', base: 3.9, grow: 0.8, tough: 0.2, foes: [['flake', 9, 0], ['mote', 4, 0], ['wolf', 6, 1], ['soot', 4, 3], ['burr', 3, 4]], hazards: [['frost', 1, 0.6], ['draft', 3, 0.5]] },
 ];
 
 // Ступени жара. Каждая добавляет своё условие к условиям всех ступеней ниже.
 export const HEATS = [
   { id: 'calm', on() {} },
-  { id: 'drafty', on(run) { run.hazardK = 1; } },                      // беды с первой петли и в каждом слое
-  { id: 'hungry', on(run) { run.hard = 2.6; } },                       // у свечи тени набирают силу почти вдвое быстрее
+  { id: 'drafty', on(run) { run.hazardK = 0.2; } },                    // беды с первой петли и чаще
+  { id: 'hungry', on(run) { run.hard = 4.2; } },                       // у свечи тени набирают силу быстрее
   { id: 'thrifty', on(run) { run.mods.choices = Math.max(1, run.mods.choices - 1); } },   // выбор из двух
   { id: 'grudge', on(run) { run.grudge = 1.8; } },                     // кто дошёл до свечи, вернётся крепче
-  { id: 'thin', on(run) { run.trim(3); } },                            // воска меньше на три
+  { id: 'thin', on(run) { run.trim(2); } },                            // воска меньше на два
   { id: 'vanguard', on(run) { run.vanguard = true; } },                // в каждом слое есть вожак
-  { id: 'damp', on(run) { run.damp = 90; } },                          // спичка разгорается полторы секунды
-  { id: 'fury', on(run) { run.fury = 1.35; } },                        // босс крепче и бьёт чаще
-  { id: 'swarm', on(run) { run.crowd = 1.3; } },                       // слои гуще
-  { id: 'short', on(run) { if (!run.endless) run.loops -= 2; } },      // в коробке десять спичек
+  { id: 'damp', on(run) { run.damp = 150; } },                         // спичка разгорается две с половиной секунды
+  { id: 'fury', on(run) { run.fury = 1.25; } },                        // босс крепче и бьёт чаще
+  { id: 'swarm', on(run) { run.crowd = 1.2; } },                       // слои гуще
+  { id: 'short', on(run) { if (!run.endless) { run.loops -= 2; run.bossAt--; } } },    // в коробке десять спичек, босс приходит на петлю раньше
 ];
 
 const dist = (x, y, x2, y2) => Math.hypot(x - x2, y - y2);
 
-// Правила миров. Крючки: start(run) в начале петли, tick(run, t), flash(run, x, y), kill(run, foe), mult(run, foe) множитель урона.
+// Правила миров. Крючки: start(run) в начале петли, tick(run, t), flash(run, x, y), kill(run, foe, by), mult(run, foe) множитель урона.
 export const RULES = {
   // Кухня: вспышка у конфорки зажигает её на восемь ударов.
   burner: {
@@ -48,25 +48,29 @@ export const RULES = {
   // Чердак: сухая пыль. Сожжённая тень вспыхивает и поджигает соседок.
   dust: {
     start(run) { run.dust = []; },
-    kill(run, f) { run.dust.push({ x: f.x, y: f.y, wait: 7 }); },
-    tick(run) { for (const d of run.dust) if (--d.wait === 0) run.puff(d.x, d.y, 36, 5); run.dust = run.dust.filter(d => d.wait > 0); },
+    kill(run, f) { run.dust.push({ x: f.x, y: f.y, wait: 7, dmg: 2 + f.max * 0.45 }); },
+    tick(run) { if (!run.dust.length) return; for (const d of run.dust) if (--d.wait === 0) run.puff(d.x, d.y, 38, d.dmg); run.dust = run.dust.filter(d => d.wait > 0); },
   },
   // Лес: ветер. По ветру спичка быстрее, против ветра медленнее. На середине петли он меняется.
   wind: {
     start(run) { const r = rng(run.seed ^ Math.imul(run.n + 3, 0x51ED27)), a = r() * TAU; run.wind = { x: Math.cos(a), y: Math.sin(a) }; },
     tick(run, t) { if (t === 360) { run.wind = { x: -run.wind.x, y: -run.wind.y }; run.emit('wind', CX, CY, run.wind); } },
   },
-  // Море: луч маяка делает круг за двенадцать ударов. В луче тени горят вдвое быстрее.
+  // Море: луч маяка делает круг за двенадцать ударов. Вдали тени в луче горят вдвое быстрее, у свечи он тонет в её свете.
   beam: {
     start(run) { run.beam0 = rng(run.seed ^ 0xBEA)() * TAU; run.beam = run.beam0; },
     tick(run, t) { run.beam = run.beam0 + t / 360 * TAU; },
-    mult(run, f) { const d = Math.atan2(f.y - CY, f.x - CX) - run.beam; return Math.cos(d) > 0.955 ? 2 : 1; },
+    mult(run, f) { const d = Math.atan2(f.y - CY, f.x - CX) - run.beam; return Math.cos(d) > 0.955 ? 2.2 - 1.2 * f.p : 1; },
   },
-  // Театр: каждая десятая тень в серии поднимает овацию, и все огни горят жарче.
+  // Театр: публика смотрит на живую спичку. Пять теней подряд (claps) поднимают овацию, и все огни горят жарче.
   cheer: {
-    start(run) { run.cheer = 0; },
-    tick(run) { if (run.cheer > 0) run.cheer--; },
-    kill(run) { if (run.combo % 10 === 0) { run.cheer = 180; run.emit('cheer', CX, CY, { combo: run.combo }); run.stats.rule++; } },
+    start(run) { run.cheer = 0; run.claps = 0; run.clapT = 0; },
+    tick(run) { if (run.cheer > 0) run.cheer--; if (run.clapT > 0 && --run.clapT === 0) run.claps = 0; },
+    kill(run, f, by) {
+      if (by !== run.live || !by || run.cheer > 0) return;
+      run.claps++; run.clapT = 100;
+      if (run.claps >= 5) { run.cheer = 240; run.claps = 0; run.emit('cheer', CX, CY, { combo: run.combo }); run.stats.rule++; }
+    },
   },
   // Метель: огонёк стынет (warm от 1 до 0) и гаснет. Греют свеча, лужи и твои прошлые спички.
   warmth: {
@@ -136,7 +140,7 @@ export function buildLayer(run, n) {
   if (run.box.id === 'kitchen' && !run.heat && !run.endless && n < 3) { L.k = 2; pattern = lesson(L, n); }
   else { const set = n < 2 ? EASY : ALL; pattern = set[Math.floor(r() * set.length)]; PATTERNS[pattern](L); }
   if (run.vanguard) out[0].lead = true;
-  for (const [kind, from] of run.box.hazards) if ((n >= from && r() < 0.62) || run.hazardK) out.push(trouble(run, r, n, n * 100 + out.length, kind));
+  for (const [kind, from, often] of run.box.hazards) if ((n >= from || run.hazardK) && r() < often + run.hazardK) out.push(trouble(run, r, n, n * 100 + out.length, kind));
   out.pattern = pattern; out.a = L.a;
   return out;
 }

@@ -46,9 +46,11 @@ function home() {
 function start(o) {
   opt = o; paused = false;
   const label = LABELS.find(l => l.id === (o.label || save.label)) || LABELS[0];
+  const first = !save.totals.runs;                  // самая первая партия: больше воска и одна простая спичка в начале
   run = new Run({
-    ...o, seed: o.seed ?? (Math.random() * 2 ** 32) >>> 0, pool: o.pool || save.matches, mods: label.mods, first: !save.totals.runs,
+    ...o, seed: o.seed ?? (Math.random() * 2 ** 32) >>> 0, pool: o.pool || save.matches, mods: first ? { ...label.mods, wax: (label.mods.wax || 0) + 8 } : label.mods, first,
   });
+  if (first) run.offer = ['plain'];
   renderer.setBox(run.box.id); ui.hide(); hud.begin(run); awake(true);
   offer();
 }

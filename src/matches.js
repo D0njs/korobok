@@ -2,11 +2,11 @@
 //
 // Поля спички (число или функция от уровня): r радиус огня, burn урон за тик, trail длина следа в тиках, trailBurn урон следа,
 // speed скорость, flash множитель вспышки, full за сколько тиков разлуки вспышка набирает полную силу, len сколько тиков горит,
-// pierce пробивает панцирь, color цвет пламени, weight частота в коробке, cost цена (0: открыта сразу).
+// pierce пробивает панцирь, keen какую долю силы тени у свечи не замечает, color цвет пламени, weight частота в коробке, cost цена (0: открыта сразу).
 // Крючки: tick(run, f, t), onKill(run, f, foe), onFlash(run, f), onEnd(run, f), onLoop(run, lvl) после чистой петли,
 // onDouse(run, f, why) -> true, если беда не погасила, onMark(run, f) повтор того же на записи.
 // tick меняет f.grow (размер) и f.fire (жар); их видно в графике.
-import { CX, CY, SPEED, BEAT, SAUCER } from './sim.js';
+import { CX, CY, W, H, SPEED, BEAT, SAUCER } from './sim.js';
 
 export const matchLevel = (flames, type) => Math.min(5, flames.reduce((n, f) => n + (f.type === type), 0));
 
@@ -32,6 +32,56 @@ export function inside(P, a, b, x, y) {
   return odd;
 }
 
+// Огонь по точкам: раз в тик kindle раскладывает головы, следы и отражения, потом heatAt только сравнивает расстояния.
+// Отдельные массивы вместо объектов: на каждую тень приходится до 17 огней, это самое горячее место игры.
+const PTS = new Float32Array(16384), HIT = { sum: 0, by: null, pierce: false }, MAX = 48;
+const N = 11, F = new Float32Array(MAX * N), OWNER = new Array(MAX).fill(null);
+export function kindle(run, t) {
+  const cheer = run.cheer > 0 ? 1.5 : 1;
+  let n = 0, k = 0;
+  for (const f of run.flames) {
+    if (!f.on) continue;
+    const R = f.r * f.grow, P = f.path, i0 = n, far = Math.min(f.trail, t);
+    let x0 = f.x - R, x1 = f.x + R, y0 = f.y - R, y1 = f.y + R;
+    for (let j = 5; j <= far; j += 5) {
+      const x = P[(t - j) * 2], y = P[(t - j) * 2 + 1];
+      if ((x - CX) * (x - CX) + (y - CY) * (y - CY) < SAUCER * SAUCER) continue;
+      PTS[n++] = x; PTS[n++] = y;
+      if (x - 6 < x0) x0 = x - 6; if (x + 6 > x1) x1 = x + 6; if (y - 6 < y0) y0 = y - 6; if (y + 6 > y1) y1 = y + 6;
+    }
+    const hot = f.home ? 0 : f.burn * f.fire * cheer, tail = f.trailBurn * (f.fan > 0 ? 1.5 : 1) * cheer;
+    OWNER[k] = f; put(k++, x0, x1, y0, y1, f.x, f.y, f.home ? 0 : R, hot, tail, i0, n);
+    if (!f.clone) continue;
+    const m = n;                                  // у отражения и след отражённый
+    for (let i = i0; i < m; i += 2) { PTS[n++] = W - PTS[i]; PTS[n++] = H - PTS[i + 1]; }
+    OWNER[k] = f; put(k++, W - x1, W - x0, H - y1, H - y0, W - f.x, H - f.y, f.home ? 0 : R, hot, tail, m, n);
+  }
+  run.lit = k;
+}
+function put(k, x0, x1, y0, y1, x, y, R, hot, tail, a, b) {
+  const i = k * N;
+  F[i] = x0; F[i + 1] = x1; F[i + 2] = y0; F[i + 3] = y1; F[i + 4] = x; F[i + 5] = y; F[i + 6] = R; F[i + 7] = hot; F[i + 8] = tail; F[i + 9] = a; F[i + 10] = b;
+}
+// Сколько урона получает круг (x, y, r) за тик и от кого. hard: сила тени у свечи, у босса и ниток ноль.
+// Ответ лежит в одном общем объекте.
+export function heatAt(run, x, y, r, hard = 0) {
+  let sum = 0, by = null, pierce = false;
+  for (let k = 0, i = 0; k < run.lit; k++, i += N) {
+    if (x + r < F[i] || x - r > F[i + 1] || y + r < F[i + 2] || y - r > F[i + 3]) continue;
+    const dx = F[i + 4] - x, dy = F[i + 5] - y, R = F[i + 6] + r;
+    let dmg = 0;
+    if (F[i + 7] > 0 && dx * dx + dy * dy < R * R) dmg = F[i + 7];
+    else {
+      const q = (6 + r) * (6 + r), end = F[i + 10];
+      for (let j = F[i + 9]; j < end; j += 2) { const u = PTS[j] - x, v = PTS[j + 1] - y; if (u * u + v * v < q) { dmg = F[i + 8]; break; } }
+    }
+    if (dmg > 0) { const f = OWNER[k]; sum += dmg / (1 + hard * (1 - (f.def.keen || 0))); if (!by || f === run.live) by = f; if (f.def.pierce) pierce = true; }
+  }
+  for (const p of run.pools) { const u = p.x - x, v = p.y - y, q = p.r + r; if (u * u + v * v < q * q) { sum += p.dmg * (p.flare > 0 ? 3 : 1) / (1 + hard); by ||= p.by; } }
+  HIT.sum = sum; HIT.by = by; HIT.pierce = pierce;
+  return HIT;
+}
+
 export const MATCHES = [
   // Простая: ходит сквозь себя прежнюю, вспышка с ней набирает силу почти сразу.
   { id: 'plain', color: '#ffb347', weight: 10, cost: 0, burn: l => 1 + 0.1 * (l - 1), flash: l => 1 + 0.05 * (l - 1), full: 80 },
@@ -48,11 +98,11 @@ export const MATCHES = [
       if (e) run.zap(f, f.x, f.y, e, 6 + 2 * f.lvl);
     },
   },
-  // Штормовая: беда не гасит её, а раздувает.
+  // Штормовая: беда не гасит её, а раздувает, и соседей заодно.
   {
     id: 'storm', color: '#ff7a59', weight: 6, cost: 0, burn: l => 1 + 0.08 * l,
     onDouse(run, f) { if (f.fan < 60) { run.mark(f); this.onMark(run, f); run.stats.saves++; } return true; },
-    onMark(run, f) { run.fan(f, 130 + 30 * f.lvl); },
+    onMark(run, f) { run.fan(f, 130 + 30 * f.lvl); run.fanNear(f, 90, 90); },
   },
   // Петарда: хлопает каждые шесть ударов. f.fuse: сколько тиков до хлопка.
   {
@@ -106,6 +156,8 @@ export const MATCHES = [
         hit.add(e); run.zap(f, x, y, e, 11 + 3 * f.lvl);
         x = e.x; y = e.y; e = run.nearest(x, y, 95, hit);
       }
+      // Золото проводит ток: рядом с золотой спичкой молния бьёт ещё раз.
+      for (const g of run.flames) if (g.type === 'gold' && g.on && Math.hypot(g.x - f.x, g.y - f.y) < 170) for (let k = 0; k < 2; k++) if ((e = run.nearest(g.x, g.y, 95, hit))) { hit.add(e); run.zap(f, g.x, g.y, e, 11 + 3 * f.lvl); }
     },
   },
   // Студёная: рядом с ней тени стынут, отстают и хуже терпят огонь.
@@ -124,10 +176,10 @@ export const MATCHES = [
       });
     },
   },
-  // Комета: чем быстрее, тем жарче.
+  // Комета: чем быстрее, тем жарче. На бегу раздувает лужи и угли.
   {
     id: 'comet', color: '#ff9ff3', weight: 5, cost: 360, speed: 1.3, burn: l => 1.7 + 0.15 * l,
-    tick(run, f, t) { const v = Math.min(1, moved(f, t) / (SPEED * 1.25)); f.fire = 0.25 + v * v; },
+    tick(run, f, t) { const v = Math.min(1, moved(f, t) / (SPEED * 1.25)); f.fire = 0.25 + v * v; if (v > 0.7) for (const p of run.pools) if (p.kind !== 'burner' && (p.x - f.x) ** 2 + (p.y - f.y) ** 2 < (p.r + 12) ** 2) p.flare = Math.max(p.flare, 30); },
   },
   // Золотая: очки и искры. Чем дальше от свечи, тем больше.
   {
@@ -136,8 +188,8 @@ export const MATCHES = [
   },
   // Двойняшка: вспышка сильнее, после неё обе горят жарче.
   { id: 'twin', color: '#ff7eb6', weight: 5, cost: 490, burn: 0.9, flash: l => 1.25 + 0.07 * l, onFlash(run, f) { run.fan(f, 50); } },
-  // Огарок: вдвое короче, вдвое жарче.
-  { id: 'stub', color: '#ff6b35', weight: 5, cost: 560, burn: l => 1.9 + 0.15 * l, r: 17, len: l => 360 + 30 * (l - 1) },
+  // Огарок: вдвое короче, вдвое жарче. Догорая, отдаёт жар соседям.
+  { id: 'stub', color: '#ff6b35', weight: 5, cost: 560, burn: l => 1.9 + 0.15 * l, r: 17, len: l => 360 + 30 * (l - 1), onEnd(run, f) { run.fanNear(f, 130, 220); } },
   // Феникс: погасла от беды, взорвалась и загорелась снова.
   {
     id: 'phoenix', color: '#ff3d00', weight: 5, cost: 640, burn: 1.05,
@@ -159,18 +211,17 @@ export const MATCHES = [
       const r = 84 + 8 * f.lvl;
       run.emit('ring', f.x, f.y, { r, match: 'beacon' });
       run.near(f.x, f.y, r, e => run.hurt(e, 7 + 3 * f.lvl, f));
-      for (const g of run.flames) if (g !== f && g.on && Math.hypot(g.x - f.x, g.y - f.y) < r) run.fan(g, 40);
+      run.fanNear(f, r, 45);
     },
   },
   // Игла: узкая и жаркая, пробивает панцирь и не замечает силы у свечи.
-  { id: 'needle', color: '#e0e0ff', weight: 5, cost: 950, r: 10, burn: l => 1.6 + 0.15 * l, pierce: true },
+  { id: 'needle', color: '#e0e0ff', weight: 5, cost: 950, r: 11, burn: l => 1.7 + 0.15 * l, pierce: true, keen: 0.6 },
   // Восковая: чистая петля возвращает воск.
   { id: 'wax', color: '#fff1c1', weight: 4, cost: 1100, burn: 1, onLoop(run, lvl) { run.heal(1 + (lvl > 2) + (lvl > 4)); } },
-  // Лунная: сильна у свечи, вдали тускла.
+  // Лунная: не замечает силы, которую тени набирают у свечи. Вдали тускла.
   {
-    id: 'moon', color: '#cfd8ff', weight: 4, cost: 1280, r: 17,
-    burn: l => 1.7 + 0.15 * l,
-    tick(run, f) { f.fire = Math.max(0.35, Math.min(1.15, 1.75 - far(f) / 130)); },
+    id: 'moon', color: '#cfd8ff', weight: 4, cost: 1280, r: 17, keen: 0.8, burn: l => 1.05 + 0.12 * l,
+    tick(run, f) { f.fire = Math.max(0.45, Math.min(1, 1.7 - far(f) / 160)); },
   },
   // Тихоня: разгорается к концу.
   {

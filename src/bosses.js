@@ -1,94 +1,136 @@
-// Боссы. Единственные, кто помнит прошлые петли: раны остаются, повадка каждую петлю та же.
-// Общие поля: kind, x, y, r, hp, max, on (можно ли ранить), hot, dead, lift (0 на земле, 1 высоко),
-// aim: куда ударит { x, y, r, wait, wait0 }, у броска ещё x2, y2. Крючок flash(run, b) при попадании вспышкой.
-import { CX, CY, W, H, BEAT, rng } from './sim.js';
+// Боссы. Единственные, кто помнит прошлые петли: раны остаются, а повадка каждую петлю та же,
+// поэтому однажды удачно поставленная спичка ранит босса снова и снова.
+//
+// Общее правило: если босса жгут в миг, когда он тянется к свече, укус срывается (lunge).
+// Поля: kind, x, y, r, hp, max, on (можно ли ранить), hot, dead, lift (0 на земле, 1 высоко),
+// aim: куда ударит { x, y, r, wait, wait0, bite }, bite: целит в свечу; у броска филина ещё x2, y2.
+// Свои поля: lx, ly приманка удильщика; ice тики без корки у Зимы; threads нитки кукловода [{ x, y0, y1, hp, max }].
+// Крючок crack(run, b): рядом случилась вспышка или взрыв.
+import { CX, CY, W, rng } from './sim.js';
+import { heatAt } from './matches.js';
 
-const TAU = Math.PI * 2;
-const make = (kind, hp, more) => run => ({
-  kind, x: CX, y: -80, r: 32, hp: 0, max: 0, on: false, hot: 0, dead: false, lift: 1, aim: null, seq: more ? more(rng(run.seed ^ 0xB055)) : [], ...run.bossHp(hp),
+const TAU = Math.PI * 2, LAST = 690;                        // последний удар петли, на нём чаще всего кусают
+const make = (kind, hp, seq) => run => ({
+  kind, x: CX, y: -80, r: 32, on: false, hot: 0, dead: false, lift: 1, aim: null, seq: seq ? seq(rng(run.seed ^ 0xB055)) : null, ...run.bossHp(hp),
 });
 const slide = (b, x, y, k) => { b.x += (x - b.x) * k; b.y += (y - b.y) * k; };
-const aim = (x, y, r, wait) => ({ x, y, r, wait, wait0: wait });
-// Точки ударов: по кругу, не ближе к свече, чем 95.
-const spots = n => r => Array.from({ length: n }, (_, i) => { const a = r() * 0.9 + i * TAU * 0.381 + r() * TAU * 0.1, d = 100 + r() * 50; return [CX + Math.cos(a) * d, CY + Math.sin(a) * d * 1.25]; });
+const aim = (b, x, y, r, wait, bite = false) => { b.aim = { x, y, r, wait, wait0: wait, bite }; };
+const mad = run => run.fury > 1;
+// Укус свечи: предупреждён кругом у блюдца, срывается, если босс в этот миг горит.
+function lunge(run, b, n) {
+  b.aim = null;
+  if (b.hot) { run.emit('balk', CX, CY, { kind: b.kind }); return; }
+  run.bite(n, CX, CY);
+}
+// Точки ударов: по кругу, не ближе к свече, чем 100.
+const spots = n => r => Array.from({ length: n }, (_, i) => { const a = i * TAU * 0.381 + r() * 1.2, d = 100 + r() * 45; return [CX + Math.cos(a) * d, CY + Math.sin(a) * d * 1.35]; });
 
 export const BOSSES = {
-  // Гасильник: поднимается, целится, падает колпаком. На земле его можно жечь. В конце петли накрывает свечу.
+  // Гасильник: поднимается, целится, падает колпаком. На полу его можно жечь. Последним ударом накрывает свечу.
   snuffer: {
-    make: make('snuffer', 620, spots(4)),
+    make: make('snuffer', 1200, spots(6)),
     tick(run, b, t) {
-      const k = Math.floor((t - 30) / 135), s = (t - 30) % 135;
-      if (t < 30 || k > 4) return;
-      const [x, y] = k < 4 ? b.seq[k] : [CX, CY];
-      if (s === 0) b.aim = aim(x, y, 44, 75);
-      if (s < 75) { b.on = false; b.lift = Math.min(1, b.lift + 0.05); slide(b, x, y - 26, 0.07); b.aim.wait--; }
-      if (s === 75) {
-        b.aim = null; b.lift = 0; b.on = true; b.x = x; b.y = y;
+      const P = mad(run) ? 120 : 150, k = Math.floor((t + P - 90) / P), s = (t + P - 90) % P, last = 90 + P * k >= LAST, [x, y] = last ? [CX, CY] : b.seq[k % 6];
+      if (s >= P - 75 && !b.aim) aim(b, x, y, 44, 75, last);
+      if (b.aim) {
+        b.aim.wait--; b.lift = Math.min(1, b.lift + 0.08); b.on = last && b.aim.wait < 60;
+        slide(b, x, last ? y - 30 : y - 34, 0.08);
+      } else { b.on = b.lift === 0; }
+      if (s === 0 && b.aim) {
+        const cover = b.aim.bite;
+        b.lift = 0; b.on = true; b.x = x; b.y = y;
         run.emit('slam', x, y, { r: 44 }); run.douse(x, y, 44, 'snuffer', true);
-        if (k === 4 && !b.balk) run.bite(3, CX, CY);
-        b.balk = false;
+        if (cover) lunge(run, b, 3); else b.aim = null;
       }
     },
-    flash(run, b) { if (b.aim && b.aim.x === CX && b.aim.y === CY) b.balk = true; },
   },
-  // Царица моли: кружит у свечи, сыплет молью и бьёт крыльями.
+  // Царица моли: летает восьмёркой над свечой, сыплет молью и бьёт крыльями. Пролетая над свечой, срывает воск.
   queen: {
-    make: make('queen', 700),
+    make: make('queen', 1900),
     tick(run, b, t) {
-      const a = t / 720 * TAU;
-      b.on = t > 40; b.lift = 0;
+      const a = t / 720 * TAU, over = (t + 180) % 360;        // над свечой на ударах 6 и 18
+      b.on = t > 30; b.lift = 0.3;
       b.x = CX + Math.sin(a * 2) * 128; b.y = CY - Math.cos(a) * 205;
-      if (t % 120 === 60) for (const s of [-1, 1]) run.brood(b, 'moth', s);
-      if (t % 180 === 150) run.hazard({ kind: 'draft', y: b.y + (b.y < CY ? 60 : -60), dir: t % 360 < 180 ? 1 : -1 });
-    },
-  },
-  // Филин: сидит, моргает, бросается через поле. Ранить можно, пока сидит.
-  owl: {
-    make: make('owl', 640, r => { const s = r() < 0.5 ? -1 : 1; return [[60, 90], [300, 500], [300, 100], [60, 510], [180, 60]].map(([x, y]) => [s > 0 ? x : W - x, y]); }),
-    tick(run, b, t) {
-      const k = Math.floor(t / 150) % 5, s = t % 150, [x, y] = b.seq[k], [x2, y2] = b.seq[(k + 1) % 5];
-      b.on = s < 110; b.lift = s < 110 ? 0 : 1;
-      if (s < 110) { b.x = x; b.y = y; }
-      if (s === 60) b.aim = { ...aim(x, y, 34, 50), x2, y2 };
+      if (over === 300) aim(b, CX, CY, 40, 60, true);
       if (b.aim) b.aim.wait--;
-      if (s === 110) { b.aim = null; run.emit('swoop', x, y, { x2, y2 }); }
-      if (s >= 110) { const q = (s - 109) / 40; b.x = x + (x2 - x) * q; b.y = y + (y2 - y) * q; run.douse(b.x, b.y, 30, 'owl'); }
+      if (over === 0 && b.aim) lunge(run, b, 1 + mad(run));
+      if (t % (mad(run) ? 90 : 120) === 60) run.brood(b, 'moth', t % 240 < 120 ? 1 : -1);
+      if (t % (mad(run) ? 180 : 360) === 90) run.hazard({ kind: 'draft', y: b.y, dir: b.y < CY ? 1 : -1 });       // ветер остаётся позади неё
     },
   },
-  // Удильщик: приманка тянет огонёк (lx, ly), пасть захлопывается. Ранить можно с открытой пастью.
+  // Филин: сидит на ветке, моргает и бросается через поле. Каждый второй бросок через свечу. Жечь, пока сидит.
+  owl: {
+    make: make('owl', 1200, r => { const s = r() < 0.5 ? 1 : -1; return [[62, 96], [298, 504], [298, 150], [62, 450], [180, 70]].map(([x, y]) => [s > 0 ? x : W - x, y]); }),
+    tick(run, b, t) {
+      const P = 150, k = Math.floor(t / P) % 5, s = t % P, [x, y] = b.seq[k], [x2, y2] = b.seq[(k + 1) % 5], rest = P - 36, prey = k === 0 || k === 2;
+      if (s < rest) { b.x = x; b.y = y; b.lift = 0; b.on = t > 20; }
+      if (s === rest - 60) { aim(b, x, y, 32, 60, prey); b.aim.x2 = x2; b.aim.y2 = y2; }
+      if (b.aim) b.aim.wait--;
+      if (s === rest) { b.calm = !b.hot; run.emit('swoop', x, y, { x2, y2 }); }
+      if (s >= rest) {
+        const q = (s - rest + 1) / 36; b.aim = null; b.lift = 1; b.on = false;
+        b.x = x + (x2 - x) * q; b.y = y + (y2 - y) * q; run.douse(b.x, b.y, 28, 'owl');
+        if (s === rest + 18 && prey) { if (b.calm) run.bite(1 + mad(run), CX, CY); else run.emit('balk', CX, CY, { kind: 'owl' }); }
+      }
+    },
+  },
+  // Удильщик: приманка (lx, ly) тянет огонёк, пасть хлопает на каждый второй такт. Жечь, пока пасть открыта.
   angler: {
-    make: make('angler', 640),
+    make: make('angler', 1200),
     tick(run, b, t) {
-      const a = t / 720 * TAU + 0.6, s = t % 180, f = run.live;
-      b.lift = 0; b.x = CX + Math.cos(a) * 125; b.y = CY + Math.sin(a) * 200;
-      b.lx = b.x - Math.cos(a) * 46; b.ly = b.y - Math.sin(a) * 46;
-      b.on = s >= 60 && s < 175;
-      if (s === 60) b.aim = aim(b.x, b.y, 56, 60);
-      if (b.aim) { b.aim.x = b.x; b.aim.y = b.y; if (--b.aim.wait <= 0) { b.aim = null; run.emit('snap', b.x, b.y, { r: 56 }); run.douse(b.x, b.y, 56, 'angler'); } }
-      if (f && f.on && s < 120) { const dx = b.lx - f.x, dy = b.ly - f.y, d = Math.hypot(dx, dy); if (d < 120 && d > 4) run.drag(f, dx / d * 1.3, dy / d * 1.3); }
+      const bold = t >= LAST - 120, a = t / 720 * TAU * 0.8 + 0.6 + (run.seed % 6), s = t % 180, f = run.live, near = bold ? Math.max(0.55, 1 - (t - LAST + 120) / 180) : 1;
+      b.lift = 0; b.x = CX + Math.cos(a) * 126 * near; b.y = CY + Math.sin(a) * 205 * near;
+      b.lx = b.x - Math.cos(a) * 44; b.ly = b.y - Math.sin(a) * 52;
+      b.on = s >= 70 && s < 178 && t > 40;
+      if (!bold && s === 70) aim(b, b.x, b.y, 54, 50);
+      if (t === LAST - 75) aim(b, CX, CY, 44, 75, true);
+      if (b.aim && !b.aim.bite) { b.aim.x = b.x; b.aim.y = b.y; }
+      if (b.aim && --b.aim.wait <= 0) {
+        if (b.aim.bite) lunge(run, b, 3);
+        else { b.aim = null; run.emit('snap', b.x, b.y, { r: 54 }); run.douse(b.x, b.y, 54, 'angler'); }
+      }
+      if (f && f.on && s < 120) { const dx = b.lx - f.x, dy = b.ly - f.y, d = Math.hypot(dx, dy), k = mad(run) ? 2 : 1.4; if (d < 125 && d > 4) run.drag(f, dx / d * k, dy / d * k); }
     },
   },
-  // Кукловод: ходит над сценой, водит софитами и куклами.
+  // Кукловод: висит над сценой на трёх нитках. Пережги все три, и он рухнет. Водит софитами, в конце тянет руку к свече.
   puppet: {
-    make: make('puppet', 700),
+    make: make('puppet', 1100),
     tick(run, b, t) {
-      b.on = t > 40; b.lift = 0.5;
-      b.x = CX + Math.sin(t / 720 * TAU * 2) * 120; b.y = 84 + Math.sin(t / 720 * TAU * 4) * 20;
-      if (t % 180 === 60) { const s = t % 360 < 180 ? 1 : -1; run.hazard({ kind: 'spot', x: s > 0 ? 40 : W - 40, y: 160 + (t % 720) / 720 * 280, vx: s * 1.5, r: 42 }); }
-      if (t % 180 === 90) run.brood(b, 'mask', 1);
+      if (t === 0) { b.fall = 0; b.threads = [-1, 0, 1].map(() => ({ x: 0, y0: 0, y1: 0, hp: 26, max: 26 })); }
+      const reach = t >= LAST - 90;
+      if (b.fall > 0) {
+        b.fall--; b.on = true; b.lift = 0; slide(b, b.x, 150, 0.1);
+        if (b.fall === 0) for (const h of b.threads) h.hp = h.max;
+      } else {
+        b.on = reach; b.lift = 1;
+        if (reach) { if (t === LAST - 90) aim(b, CX, CY, 44, 90, true); slide(b, CX, CY - 40, 0.05); }
+        else slide(b, CX + Math.sin(t / 720 * TAU * 2) * 96, 70, 0.12);
+      }
+      let whole = 0;
+      b.threads.forEach((h, i) => {
+        h.x = b.x + (i - 1) * 52; h.y0 = b.y + 14; h.y1 = b.y + 118;
+        if (h.hp <= 0 || b.fall > 0 || reach) return;
+        for (let y = h.y0; y <= h.y1; y += 26) { const q = heatAt(run, h.x, y, 7); if (q.sum) { h.hp -= q.sum; break; } }
+        if (h.hp <= 0) run.emit('thread', h.x, h.y0 + 40, { i }); else whole++;
+      });
+      if (!whole && !b.fall && !reach && t > 10) { b.fall = 170; run.emit('fall', b.x, b.y); }
+      if (b.aim) { b.aim.wait--; if (b.aim.wait <= 0) { if (b.fall > 0) b.aim = null; else lunge(run, b, 3); } }
+      if (t % (mad(run) ? 120 : 180) === 60 && !reach) { const s = Math.floor(t / 120) % 2 ? 1 : -1; run.hazard({ kind: 'spot', x: s > 0 ? 34 : W - 34, y: 190 + (t * 7 % 260), vx: s * 1.7, r: 42 }); }
     },
   },
-  // Зима: под ледяной коркой, её колет только вспышка или взрыв (ice). Морозит круги.
+  // Зима: обходит свечу под ледяной коркой. Вспышка или взрыв рядом раскалывают корку на пять ударов. Морозит круги.
   winter: {
-    make: make('winter', 520, spots(6)),
+    make: make('winter', 1250, spots(8)),
     tick(run, b, t) {
-      const a = -t / 720 * TAU;
-      b.lift = 0; b.x = CX + Math.cos(a) * 120; b.y = CY + Math.sin(a) * 185;
+      const a = -t / 720 * TAU + run.seed % 7, reach = t >= LAST - 90, k = reach ? Math.max(0.45, 1 - (t - LAST + 90) / 110) : 1;
       if (t === 0) b.ice = 0;
       if (b.ice > 0) b.ice--;
-      b.on = b.ice > 0;
-      if (t % 110 === 40) { const [x, y] = b.seq[Math.floor(t / 110) % 6]; run.hazard({ kind: 'frost', x, y, r: 48 }); }
+      b.lift = 0; b.on = b.ice > 0; b.x = CX + Math.cos(a) * 118 * k; b.y = CY + Math.sin(a) * 180 * k;
+      if (t === LAST - 90) aim(b, CX, CY, 44, 90, true);
+      if (b.aim && --b.aim.wait <= 0) lunge(run, b, 3);
+      const P = mad(run) ? 75 : 105;
+      if (t % P === 30) { const [x, y] = b.seq[Math.floor(t / P) % 8]; run.hazard({ kind: 'frost', x, y, r: 48 }); }
     },
-    flash(run, b) { if (!b.ice) run.emit('crack', b.x, b.y); b.ice = 150; },
+    crack(run, b) { if (!b.ice) run.emit('crack', b.x, b.y); b.ice = 150; },
   },
 };

@@ -12,7 +12,7 @@ const TAU = Math.PI * 2;
 const ease = k => k * k * (3 - 2 * k);
 // Точка на пути: угол a, доля пути q, отступ вбок off. R: как далеко тень вышла.
 function radial(f, a, off = 0, q = f.p) {
-  const d = f.R + (SAUCER + 4 - f.R) * q, c = Math.cos(a), s = Math.sin(a);
+  const d = f.R + (SAUCER + 4 - f.R) * q, own = a === f.a, c = own ? f.c : Math.cos(a), s = own ? f.s : Math.sin(a);
   f.x = CX + c * d - s * off; f.y = CY + s * d + c * off;
 }
 
@@ -23,7 +23,7 @@ export const FOES = {
   // Паук идёт по спирали.
   spider: { hp: 11, r: 10, beats: 15, bite: 1, pts: 25, cost: 1.8, role: 'mid', move: f => radial(f, f.a + f.side * f.p * 4.2) },
   // Жук в панцире: берёт вспышка, взрыв, игла.
-  beetle: { hp: 24, r: 13, beats: 16, bite: 2, pts: 60, cost: 3, role: 'heavy', armor: true, move: f => radial(f, f.a) },
+  beetle: { hp: 17, r: 13, beats: 16, bite: 2, pts: 60, cost: 3, role: 'heavy', armor: true, move: f => radial(f, f.a) },
   // Клубок распадается на крошки.
   ball: {
     hp: 16, r: 14, beats: 13, bite: 2, pts: 20, cost: 2.6, role: 'heavy', move: f => radial(f, f.a),

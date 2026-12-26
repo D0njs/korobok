@@ -60,10 +60,10 @@ export class Cast {
   candle(run, mode, dt) {
     const R = this.R, t = R.time, k = run ? clamp(run.candle / run.candleMax, 0, 1) : 0.86;
     this.wax += (k - this.wax) * Math.min(1, dt * 5);
-    if (mode === 'end' && run.phase === 'lost') this.dead = Math.min(1, this.dead + dt * 3); else this.dead = 0;
+    if (run && run.phase === 'lost' && mode !== 'rewind') this.dead = Math.min(1, this.dead + dt * 3); else this.dead = 0;   // погасла и в танце за итогом не горит
     const h = 9 + 37 * this.wax, top = CY + 9 - h, live = 1 - this.dead, low = clamp((0.34 - k) / 0.3, 0, 1);   // чем меньше воска, тем тревожнее огонь
     const fl = 1 + 0.07 * sin(t * 11.3) + 0.05 * sin(t * 17.9) + low * 0.16 * sin(t * 23 + sin(t * 7) * 3);
-    const I = live * fl * (1 - 0.72 * this.duck) * (0.72 + 0.28 * this.wax) + this.surge * 0.5, lit = R.fade * (0.10 + 0.72 * Math.min(1.15, I));
+    const I = live * fl * (1 - 0.72 * this.duck) * (0.72 + 0.28 * this.wax) + this.surge * 0.5, lit = R.fade * (0.10 + 0.16 * this.dead + 0.72 * Math.min(1.15, I));
     for (let i = 0; i < 3; i++) { wax.c1[i] = WAX[i] * lit; wax.c2[i] = WAX2[i] * lit; }
     R.occ(CX, CY + 14, 20, 0.0);
     R.spr(CX, CY + 11, 30, 15, 0, 1, 0, 0, PUDDLE, wax, 1, 0.10 * I, 0, 0);
@@ -95,7 +95,7 @@ export class Cast {
     let c = m.rgb; const warm = live && run.warm !== undefined ? clamp(run.warm, 0, 1) : 1;
     if (warm < 0.7) { const q = 1 - warm / 0.7; for (let k = 0; k < 3; k++) this.cool[k] = c[k] + (ICE[k] - c[k]) * q * 0.8; c = this.cool; }
     const hot = clamp(f.fire ?? 1, 0.2, 2), fan = f.fan > 0 ? 1.22 : 1, dim = (f.home ? 0.72 : 1) * (0.6 + 0.4 * warm);
-    const size = Math.min(40, (f.r || 15) * (f.grow || 1)) * (live ? 1.02 : 0.84), left = 1 - j / (live ? LOOP : f.len), a = live ? 1 : 0.84;
+    const size = Math.min(40, (f.r || 15) * (f.grow || 1)) * (live ? 1.02 : 0.84), left = 1 - j / f.len, a = live ? 1 : 0.70;
     const born = clamp(j / 14, 0, 1), flare = born < 1 ? 1 + 0.8 * sin(born * PI) : 1, die = left < 0.05 ? 0.4 + left * 12 : 1, s = size * flare * die * fan * dim * (0.84 + 0.16 * hot);
     // след: горячая лента, в ней ещё можно сжечь
     const n = Math.min(j, Math.round(f.trail || 26)), st = n > 40 ? 3 : 2;
@@ -115,18 +115,23 @@ export class Cast {
     const fl = 1 + 0.06 * sin(tm * 13 + i * 2.1) + 0.05 * sin(tm * 19.7 + i), wind = this.stage.windAt(run, y) + R.gustX * 0.005;
     const lean = Math.atan2(-vx * 0.21 + wind, Math.max(0.35, 1 + vy * 0.12)), stretch = clamp(1.10 + 0.05 * vy + 0.04 * Math.abs(vx), 0.95, 1.5) * m.tall;
     if (live) R.shape(0, x, y, size * 2.1, size * 2.1, 0, 0, 0, 0, c[0], c[1], c[2], 0.26 * fl);
-    if (!m.noFlame) R.flame(x, by - 1, s * fl, lean, c[0], c[1], c[2], a, 0.13 + i * 0.29, stretch, (live ? 1.10 : 0.94) * (0.8 + 0.2 * Math.min(hot, 1.4)), m.blue);
+    R.flame(x, by - 1, s * fl, lean, c[0], c[1], c[2], a, 0.13 + i * 0.29, stretch, (live ? 1.10 : 0.94) * (0.8 + 0.2 * Math.min(hot, 1.4)), m.blue);
     tale(R, m, f, i, x, y, by, s, a, left, vx, vy, dt);
-    const r = (live ? 150 : 108) * (0.86 + 0.14 * size / 12) * m.far * (0.75 + 0.25 * dim), I = (live ? 0.98 : 0.52) * fl * flare * die * dim * fan;
+    const r = (live ? 150 : 108) * (0.86 + 0.14 * size / 12) * m.far * (0.75 + 0.25 * dim), I = (live ? 1.02 : 0.46) * fl * flare * die * dim * fan;
     R.light(x, y - 4, r, I, l[0], l[1], l[2], 0.06);
     if (dt > 0) {
       R.splat(x, y - size * 0.2, size * 0.46, (live ? 12 : 7) * dt * die * fan, c[0], c[1] * 0.86, c[2] * 0.72, dt * (live ? 0.9 : 0.35));
       if (R.fx.r() < dt * (live ? 11 : 3) * (fan > 1 ? 3 : 1)) R.fx.ember(x, y - 5, 16, c[0], c[1], c[2], live ? 1 : 0.7);
     }
     if (f.safe > 0) { R.shape(1, x, y, size + 13, size + 13, -tm, 6, 0, 8, 0.75, 0.93, 1, 0.8); R.shape(1, x, y, size + 13, size + 13, 0, 0, 0, 0, 0.5, 0.8, 1, 0.3); }
-    if (!live) return;
-    if (run.warm !== undefined && warm < 0.98) R.shape(1, x, y, size + 9, size + 9, 0, 18, warm, 0, 0.55 + 0.45 * warm, 0.85, 1.0 - 0.5 * warm, 0.9);
-    else R.shape(1, x, y, size + 5, size + 5, tm * 0.5, 6, 0, 18, 1, 0.94, 0.78, 0.30);
+    if (!live) {                                          // чем дольше не виделись, тем ярче выйдет вспышка: вокруг повтора растут лучи
+      const L = run.live, p = f.ripe || 0, full = p > 0.97, z = (size + 9) * (full ? 1.5 + 0.08 * sin(tm * 9) : 1.35), near = L && L.on ? clamp(1.7 - hyp(L.x - x, L.y - y) / 110, 0.10, 1) : 0;   // издали лучи еле видны, чтобы не рябило
+      if (p > 0.12 && near) R.shape(1, x, y, z, z, 0, 20, p, full ? 16 : 12, 1, 0.92, 0.62, near * (full ? 0.95 : 0.22 + 0.40 * p));
+      return;
+    }
+    // кольцо вокруг своей спички: по нему её видно в любой толчее, и оно же часы петли (в метели тепло)
+    const z = size + 13; if (run.warm !== undefined && warm < 0.98) R.shape(1, x, y, z, z, 0, 18, warm, 0, 0.55 + 0.45 * warm, 0.85, 1.0 - 0.5 * warm, 0.95);
+    else R.shape(1, x, y, z, z, 0, 18, left, 0, 1, 0.94, 0.80, 0.95);
   }
 
   // ---------- тени ----------
@@ -242,7 +247,7 @@ export class Cast {
     if (run.phase === 'won') {
       this.dawn = Math.min(1, this.dawn + dt * 1.6); this.surge = Math.max(this.surge, 0.8); R.day = this.dawn * 0.55;
       if (dt > 0 && R.fx.r() < dt * 9) R.fx.firework(30 + R.fx.r() * (W - 60), 40 + R.fx.r() * 400);
-      this.trails(run, LOOP - 1, this.dawn * 0.8, false); return;
+      this.trails(run, LOOP - 1, this.dawn * 0.8 * Math.min(1, 2.6 / Math.sqrt(run.flames.length)), false); return;
     }
     const L = run.foes; for (let i = 0; i < L.length; i++) this.foe(L[i], L[i].x, L[i].y, CX - L[i].x, CY - L[i].y, 1, 0, 0);
     this.stage.boss(run, 1, false, dt, 1);

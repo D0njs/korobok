@@ -85,7 +85,7 @@ void main(){
   vec4 N=texture(uNoise,w*.0117), S=texture(uNoise,w*.0053+uTime*vec2(.004,.011)), G=texture(uNoise,w*.0061);
   vec3 l=L.rgb+uDay; float k=mx(l);
   vec3 hue=l/(k+1e-4);
-  float x=min(k*1.22/(1.+k*.62),1.12);
+  float x=min(k*(1.22+uGrade.z)/(1.+k*.62),1.12);
   float q=x*4., f=fract(q); float st=(floor(q)+smoothstep(N.g-.16,N.g+.16,f))/4.;
   x=mix(x,st,.62*smoothstep(.95,.5,x));
   hue=mix(pow(hue,vec3(2.1)),hue,smoothstep(.02,.62,x));
@@ -162,7 +162,7 @@ void main(){
 }`;
 
 // Огонь из буфера на экран: мягкое сглаживание и три ступени цвета
-export const SHOW_F = FRAG + LIT + `in vec2 v; in vec2 p; uniform sampler2D uFire,uNoise; uniform vec2 uFs;
+export const SHOW_F = FRAG + LIT + `in vec2 v; in vec2 p; uniform sampler2D uFire,uNoise; uniform vec2 uFs; uniform float uFrost;
 vec4 cubic(vec2 u){ vec2 e=uFs*.5; return .25*(texture(uFire,u+e)+texture(uFire,u-e)+texture(uFire,u+vec2(e.x,-e.y))+texture(uFire,u+vec2(-e.x,e.y))); }
 void main(){
   vec2 w=p-uShake, uv=uvOf(w); vec4 f=cubic(uv); float h=mx(f.rgb);
@@ -173,6 +173,11 @@ void main(){
   vec4 L=texture(uLight,uv); float sm=f.a*(.55+.6*N.r); vec3 smoke=(L.rgb*.30+vec3(.012,.014,.02))*sm;
   float al=clamp(sm*.34,0.,.6)*(1.-ca);
   o=vec4(c*ca+smoke*.5*(1.-ca)+f.rgb*.10,ca+al);
+  if(uFrost>.004){ // метель: чем холоднее огоньку, тем дальше молочный лёд ползёт от краёв
+    vec2 e=min(p-uView.xy,uView.xy+uView.zw-p); float ed=min(e.x,e.y*.8), need=uFrost*(26.+90.*texture(uNoise,p*.0043).r+18.*texture(uNoise,p*.021).b);
+    float ice=smoothstep(need,0.,ed)*(.42+.30*texture(uNoise,p*.0117).g);
+    o=o*(1.-ice*.6)+vec4(vec3(.58,.80,1.)*ice*(.30+.55*mx(L.rgb)),ice*.45);
+  }
 }`;
 
 // Ленты: светящийся след. a0 x,y,поперёк,мягкость | a1 rgba
@@ -205,9 +210,9 @@ void main(){
   else if(T==4){ float n=texture(uNoise,vec2(an*.32+b,b)).r-.5; float R=.86+n*.10; A=smoothstep(a,0.,abs(r-R))*smoothstep(N.g-.5,N.g+.2,c.a*1.4); }
   else if(T==5){ // звезда вспышки: плоская, как на этикетке
     float n=max(b,3.), s=abs(fract(an/(2.*PI)*n+a*.12)-.5)*2.; float inner=.50+.10*sin(floor(an/(2.*PI)*n+a*.12)*2.4);
-    float R=mix(inner,.97,s*s*.55+s*.45); float in1=smoothstep(R+.012,R-.012,r), in2=smoothstep(.012,-.012,r-R*.70), in3=smoothstep(.012,-.012,r-R*.40);
-    float hole=smoothstep(a*1.25-.12,a*1.25+.03,r+(N.g-.5)*.16);
-    A=in1*hole; col=mix(mix(c.rgb,mix(c.rgb,vec3(1.,.93,.6),.72),in2),vec3(1.,.985,.93),in3); add=.35;
+    float R=mix(inner,.97,s*s*.55+s*.45), w=1.4/max(h.x,1.), g=(N.g-.5)*.05; float in1=smoothstep(R+w,R-w*.2,r), in2=smoothstep(w,-w,r-R*.74+g), in3=smoothstep(w,-w,r-R*.44+g);
+    float hole=smoothstep(a*1.25-.05,a*1.25+.02,r+(N.g-.5)*.16), line=smoothstep(R-w*2.4,R-w*1.2,r)+smoothstep(.09,.03,r+(N.g-.5)*.16-a*1.25)*step(.01,a);
+    A=in1*hole; col=mix(mix(c.rgb,mix(c.rgb,vec3(1.,.93,.70),.62),in2),vec3(1.,.97,.88),in3); col=mix(col,c.rgb*vec3(.34,.10,.10),clamp(line,0.,1.)*.92); add=.04;
   }
   else if(T==6){ float n=max(b,1.), d=abs(fract(an/(2.*PI)*n+a)-.5)*2.; A=band(r-.93,.028+e*.5,e)*smoothstep(.62,.5,d); add=.4; }
   else if(T==7){ float s=q.x*h.x/7.-a*6., d=abs(fract(s)-.5)*2.; A=smoothstep(.62,.5,d)*smoothstep(1.,.6,abs(q.y))*smoothstep(1.,.86,abs(q.x)); add=.35; }
@@ -239,11 +244,11 @@ void main(){
     A=(in1*tail*mix(.22,.80,on)+foam*in1*.9*mix(.6,1.,on)+spray*.8*on)*cap;
     col=mix(c.rgb*(.45+.35*tail),vec3(.93,.99,1.),clamp(foam*in1+spray,0.,1.)); add=.12;
   }
-  else if(T==10){ // иней: шестилучевые папоротники, растут от середины
+  else if(T==10||T==21){ // иней: шестилучевые папоротники, растут от середины; 21: узор на стекле у края экрана
     float s6=PI/3., aa=mod(an+b+s6*.5,s6)-s6*.5; vec2 u=vec2(cos(aa),abs(sin(aa)))*r; float grow=1.05*(1.-a)+.05;
     float st=band(u.y,.016,e); float br=0.;
     for(int i=1;i<6;i++){ float x0=float(i)*.155; vec2 d=u-vec2(x0,0.); float along=dot(d,vec2(.5,.866)), off=abs(dot(d,vec2(.866,-.5))); br=max(br,smoothstep(.013+e,.013,off)*step(0.,along)*step(along,.30*(1.-x0*.72))); }
-    float rim=band(r-.95,.014,e)*step(.3,fract(an*9.+N.r));
+    float rim=T==21?0.:band(r-.95,.014,e)*step(.3,fract(an*9.+N.r));
     float fill=smoothstep(1.,.2,r)*(.10+.22*smoothstep(.45,.7,N.r));
     A=max(st,br)*step(r,grow)+rim*(.4+.6*a)+fill*(1.-a); A*=smoothstep(1.,.97,r); add=.40;
   }
@@ -271,11 +276,18 @@ void main(){
     float x=(q.x+1.)*h.x, y=q.y*h.y, t=abs(y)/max(x,1.); float in1=smoothstep(.3115,.285,t);
     float n=texture(uNoise,vec2(x*.0021-uTime*.02,t*.55+uTime*.01)).r; A=in1*(.30+.70*n)*smoothstep(34.,70.,x)*smoothstep(2.*h.x,h.x*.2,x)+band(t-.300,.006,.006)*.8*smoothstep(40.,90.,x)*smoothstep(2.*h.x,h.x*.5,x);
   }
-  else if(T==18){ float f=fract(.25+an/(2.*PI)); A=band(r-.90,.045+e*.4,e)*step(f,a)+band(r-.90,.012,e)*.35; add=.5; }
+  else if(T==18){ // дуга: сколько осталось. Тёмный обвод держит её и на светлом, и на чёрном
+    float f=fract(.25+an/(2.*PI)), w=1.1/max(h.x,1.), on=step(f,a), arc=band(r-.90,w*1.1,w*.6)*on, thin=band(r-.90,w*.42,w*.5)*.38, dk=band(r-.90,w*2.2,w)*mix(.45,.85,on);
+    A=max(dk,max(arc,thin)); col=mix(vec3(.05,.02,.02),c.rgb,max(arc,thin)/max(A,.001)); add=.10*max(arc,thin);
+  }
   else if(T==19){ // прицел: круг сжимается к месту удара
     float R=.60, d=abs(fract(an/(2.*PI)*b+uTime*.35)-.5)*2.; float ring=band(r-R,.022+e*.4,e)*smoothstep(.62,.5,d), shr=band(r-R-.38*a,.012+e*.4,e);
     float ha=smoothstep(.62,.5,abs(fract((l.x+l.y)*.085-uTime*.8)-.5)*2.)*smoothstep(R,R-.03,r);
     A=ring+shr*(1.-a*.6)+ha*.22*(1.-a*.5); add=.4;
+  }
+  else if(T==20){ // тонкие лучи, растут наружу: a сколько выросло, b сколько лучей
+    float n=max(b,1.), d=abs(fract(an/(2.*PI)*n+uTime*.03)-.5)/n*2.*PI*r*h.x, R=.74+.24*a;
+    A=smoothstep(.85,.35,d)*step(.74,r)*smoothstep(R+.015,R-.015,r); add=.5;
   }
   else { A=smoothstep(1.,.98,r); }
   A*=c.a; o=vec4(col*A,A*(1.-add));
