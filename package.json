@@ -1,0 +1,12 @@
+{
+  "name": "korobok",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tests/serve.mjs",
+    "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}
