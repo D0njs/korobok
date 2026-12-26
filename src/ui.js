@@ -79,7 +79,7 @@ export function createUI(app) {
       }, 90);
     }, { passive: true });
     fill();
-    return h('div.home', {}, h('div.word', {}, h('h1', { text: t('title'), 'data-t': t('title') }), purse()), rail, info);
+    return h('div.home', {}, h('div.word', {}, h('h1', { text: t('title'), 'data-t': t('title') }), purse()), h('p.motto', { text: t('tagline') }), rail, info);
   }
 
   function factory() {
