@@ -8,10 +8,13 @@ const out = await g.page.evaluate(async () => {
   for (const s of [180, 192, 512]) res['icon-' + s] = png(s, s, x => drawIcon(x, s));
   await document.fonts.load('900 120px Sofia', 'Коробок');
   res.og = png(1200, 630, x => {
-    x.fillStyle = '#0c0806'; x.fillRect(0, 0, 1200, 630);
-    ['kitchen', 'forest', 'theatre'].forEach((b, i) => { x.save(); x.translate(720 + i * 130, 60 + i * 26); x.rotate((i - 1) * 0.07); drawLabel(x, 0, 0, 330, 429, { box: b, title: '', n: i + 1, stars: 0 }); x.restore(); });
-    x.font = '900 170px Sofia'; x.fillStyle = '#dd4327'; x.fillText('Коробок', 66, 316); x.fillStyle = '#f0dfba'; x.fillText('Коробок', 60, 310);
-    x.font = '700 44px Sofia'; x.fillStyle = '#b9a582'; x.fillText('Спичка горит двенадцать секунд.', 64, 390); x.fillText('Потом всё начинается снова.', 64, 440);
+    x.fillStyle = '#1f7a78'; x.fillRect(0, 0, 1200, 630); x.fillStyle = '#ffffff1c';
+    for (let i = 0; i < 18; i++) { const a = i / 18 * 6.2832; x.beginPath(); x.moveTo(860, 330); x.lineTo(860 + Math.cos(a) * 1500, 330 + Math.sin(a) * 1500); x.lineTo(860 + Math.cos(a + 0.175) * 1500, 330 + Math.sin(a + 0.175) * 1500); x.fill(); }
+    const card = (X, Y, a, o) => { x.save(); x.translate(X, Y); x.rotate(a); x.fillStyle = '#2a1e1a'; x.fillRect(-4, -4, 368, 476); drawLabel(x, 0, 0, 360, 468, o); x.restore(); };
+    card(620, 110, -0.1, { box: 'forest', title: '', n: 3, stars: 0 });
+    card(790, 74, 0.06, { box: 'kitchen', title: 'Кухня', score: 44884, stars: 3, fig: [['plain', 26], ['banger', 32], ['comet', 42], ['fat', 37], ['spark', 48], ['phoenix', 43], ['plain', 45]] });
+    x.font = '900 158px Sofia'; x.fillStyle = '#2a1e1a'; x.fillText('Коробок', 70, 306); x.fillStyle = '#dd4327'; x.fillText('Коробок', 65, 301); x.fillStyle = '#fff1cf'; x.fillText('Коробок', 58, 294);
+    x.font = '700 46px Sofia'; x.fillStyle = '#fff1cf'; x.fillText('Одна спичка. Один чирк.', 62, 380); x.fillText('И весь стол в огне.', 62, 432);
   });
   return res;
 });
