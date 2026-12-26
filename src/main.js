@@ -23,6 +23,7 @@ let renderer;
 try { renderer = createRenderer(stage); }
 catch (e) { console.error(e); document.getElementById('screen').replaceChildren(h('p.fatal', { text: t('noGL') })); throw e; }
 const audio = createAudio();
+const fit = () => renderer.resize(hudRoot.firstChild.offsetHeight || 72, 12);   // поле не прячется под верхней панелью
 const setBox = id => { renderer.setBox(id); document.body.dataset.box = id; };   // экраны печатаются теми же красками
 const app = { save, audio, renderer, setBox, start, home, share, apply };
 const hud = createHud(hudRoot, { onPause: () => pause(true), onStrike: strike });
@@ -52,7 +53,7 @@ function start(o) {
     ...o, seed: o.seed ?? (Math.random() * 2 ** 32) >>> 0, pool: o.pool || save.matches, mods: first ? { ...label.mods, wax: (label.mods.wax || 0) + 8 } : label.mods, first,
   });
   if (first) run.offer = ['plain'];
-  setBox(run.box.id); ui.hide(); hud.begin(run); awake(true);
+  setBox(run.box.id); ui.hide(); hud.begin(run); fit(); awake(true);
   offer();
 }
 
@@ -197,10 +198,10 @@ for (const ev of ['gesturestart', 'contextmenu', 'dblclick']) addEventListener(e
 addEventListener('touchmove', e => { if (!e.target.closest('#screen')) e.preventDefault(); }, { passive: false });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode !== 'title' && mode !== 'end') pause(true); store(save); } else { audio.unlock(); if (run && !paused) awake(true); } });
 addEventListener('keydown', e => { if (e.key === 'Escape' && run) pause(!paused); });
-addEventListener('resize', () => { renderer.resize(); if (mode === 'title' && !document.activeElement.closest('select,input')) ui.show('boxes'); });
+addEventListener('resize', () => { fit(); if (mode === 'title' && !document.activeElement.closest('select,input')) ui.show('boxes'); });
 
 apply();
-renderer.resize();
+fit();
 if (save.totals.runs) home(); else { setBox('kitchen'); start({ box: 'kitchen', heat: 0 }); }
 requestAnimationFrame(frame);
 document.fonts.ready.then(() => { if (mode === 'title') ui.show('boxes'); });
