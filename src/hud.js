@@ -1,91 +1,87 @@
-// Поверх партии: горящая спичка-таймер, коробок с тремя спичками, подсказки, пауза.
+// Поверх стола: сверху боковина коробка со светом и чирками, снизу выдвинутый ящик со спичками и тёрка.
 import { h, icon, crisp } from './dom.js';
 import { t, name, num } from './i18n.js';
-import { MATCHES, matchLevel } from './matches.js';
+import { defOf } from './table.js';
 import { matchIcon } from './icons.js';
-import { LOOP } from './sim.js';
 
-const defOf = id => MATCHES.find(m => m.id === id);
-
-export function createHud(root, { onPause, onStrike }) {
-  const wax = h('i'), waxN = h('b'), score = h('span.score'), stick = h('i'), tip = h('u');
-  const row = h('div.row'), bossBar = h('i'), bossName = h('span'), boss = h('div.boss', {}, bossName, h('div.bar', {}, bossBar));
-  const combo = h('div.combo'), hint = h('div.hint'), banner = h('div.banner'), tray = h('div.tray');
-  const pause = h('button.round', { 'aria-label': 'Pause', onclick: onPause }, icon('pause', 20));
-  root.append(
-    h('div.top', {},
-      h('div.line', {}, h('div.candle', {}, h('span.wax', {}, wax), waxN), h('div.stick', {}, stick, tip), score, pause),
-      row, boss),
-    combo, hint, banner, tray);
-
-  let shown = {}, comboT = 0, hintT = 0, picked = null, drag = null, run = null;
+export function createHud(root, { onPause, onGrab, onStriker, onShake, onPick }) {
+  const strikes = h('div.strikes'), fill = h('i'), goal = h('b'), pause = h('button.round', { 'aria-label': 'Pause', onclick: onPause }, icon('pause', 20));
+  const row = h('div.row'), tags = h('div.stickers'), count = h('div.count'), gain = h('div.gained'), banner = h('div.banner'), tray = h('div.tray');
+  root.append(h('div.top', {}, h('div.line', {}, strikes, h('div.goal', {}, fill, goal), pause), row), tags, h('div.tally', {}, count, gain), banner, tray);
+  let run = null, shown = {}, tipT = 0, lesson = null, sum = 0;
   const set = (key, v, f) => { if (shown[key] !== v) { shown[key] = v; f(v); } };
-
-  function dots() {
-    row.replaceChildren(...Array.from({ length: run.endless ? run.flames.length : run.loops }, (_, i) => {
-      const f = run.flames[i], e = h('i');
-      if (f) { e.className = f === run.live ? 'now' : 'used'; e.style.setProperty('--c', defOf(f.type).color); e.style.setProperty('--k', Math.max(0.18, f.len / LOOP)); }
-      return e;
-    }));
-  }
+  const tip = h('div.tip'), lamp = (big, small) => { tip.replaceChildren(h('b', { text: big }), small ? h('span', { text: small }) : ''); tip.classList.add('on'); clearTimeout(tipT); tipT = setTimeout(() => tip.classList.remove('on'), 4200); };
+  const pulse = (e, s = 1.25) => { if (e.animate) e.animate([{ scale: s }, { scale: 1 }], { duration: 170, easing: 'ease-out' }); };
 
   const hud = {
-    begin(r) { run = r; shown = {}; root.hidden = false; boss.classList.remove('on'); hint.classList.remove('on'); combo.classList.remove('on'); dots(); hud.update(); },
+    insets: () => [root.querySelector('.top').offsetHeight || 72, 212],
+    begin(r) {
+      run = r; shown = {}; root.hidden = false; hud.update(); hud.tally(false);
+      row.replaceChildren(...Array.from({ length: run.endless ? run.n + 1 : run.tables }, (_, i) => h('i' + (i < run.n ? '.used' : i === run.n ? '.now' : '') + (i % 4 === 3 ? '.boss' : ''))));
+      tags.replaceChildren(...run.labels.map(id => h('button', { text: name('labels', id), onclick: () => lamp(name('labels', id), name('labels', id, 1)) })));
+      hud.banner(t('table', { n: run.n + 1 }), run.boss ? name('bosses', run.boss.kind) : t('needLight', { n: num(run.goal) }));
+    },
     hide() { root.hidden = true; tray.classList.remove('on'); },
-    dots,
-    update() {
-      set('t', Math.round((1 - run.t / LOOP) * 200) / 200, v => { stick.style.transform = `scaleX(${v})`; tip.style.left = v * 100 + '%'; });
-      set('w', run.candle, v => { wax.style.transform = `scaleY(${v / run.candleMax})`; waxN.textContent = v; waxN.parentNode.classList.toggle('low', v <= run.candleMax * 0.3); });
-      set('s', run.score, v => { score.textContent = num(v); });
-      const b = run.boss && !run.boss.dead ? run.boss : null;
-      set('b', !!b, v => { boss.classList.toggle('on', v); if (v) bossName.textContent = name('bosses', b.kind); });
-      if (b) set('bh', Math.ceil(b.hp / b.max * 200), v => { bossBar.style.transform = `scaleX(${v / 200})`; });
-      if (comboT && --comboT === 0) combo.classList.remove('on');
-      if (hintT && --hintT === 0) hint.classList.remove('on');
+    update(gainNow = 0) {
+      set('l', Math.min(1, run.light / run.goal), v => { fill.style.transform = `scaleX(${v})`; fill.parentNode.classList.toggle('full', v >= 1); });
+      set('g', `${num(run.light)} / ${num(run.goal)}`, v => { goal.textContent = v; });
+      set('s', run.strikes, v => strikes.replaceChildren(...Array.from({ length: Math.max(3, v) }, (_, i) => h('i' + (i < v ? '' : '.out')))));
     },
-    combo(n) {
-      if (n < 4) return;
-      combo.textContent = '×' + n; combo.classList.add('on'); comboT = 80;
-      combo.style.setProperty('--s', Math.min(1.7, 1 + n / 60));
-      if (combo.animate) combo.animate([{ scale: 1.18 }, { scale: 1 }], { duration: 160, easing: 'ease-out' });
+    tally(on) { count.parentNode.classList.toggle('on', on); },
+    burn(r) {
+      set('c', r.count, v => { count.textContent = '×' + v; count.style.setProperty('--s', Math.min(1.9, 1 + v / 45)); pulse(count); });
+      set('p', r.gain, v => { gain.textContent = '+' + num(v); });
+      hud.update();
     },
-    hint(text, ticks = 260) { hint.textContent = text; hint.classList.add('on'); hintT = ticks; },
-    noHint() { hintT = 1; },
+    struck() { shown.c = shown.p = null; hud.tally(true); tray.classList.remove('on'); hud.teach(null); tip.classList.remove('on'); },
+    event(e, r) {
+      if (e.type === 'dawn') hud.banner(t('dawn'), e.left ? t('savedN', { n: e.left }) : '', 'good');
+      if (e.type === 'lost') hud.banner(t('dark'), '', 'bad');
+      if (e.type === 'bank') { hud.update(); if (r.phase !== 'burn') setTimeout(() => hud.tally(false), 900); }
+    },
     banner(big, small, cls = '') {
-      banner.className = 'banner ' + cls;
-      banner.replaceChildren(h('b', { text: big }), small ? h('span', { text: small }) : '');
+      banner.className = 'banner ' + cls; banner.replaceChildren(h('b', { text: big }), small ? h('span', { text: small }) : '');
       void banner.offsetWidth; banner.classList.add('on');
     },
+    say(text) { lamp(text); },
+    tip(type, lvl) { lamp(name('matches', type) + (lvl > 1 && type !== 'plain' ? ' ' + '●'.repeat(lvl) : ''), name('matches', type, 1)); },
+    aim(n) { band.lastChild.textContent = n ? t('willBurn', { n }) : t('strike'); band.classList.toggle('hot', !!n); },
+    take(uid) { const c = tray.querySelector(`[data-uid="${uid}"]`); if (c) c.classList.add('gone'); },
+    release() { for (const c of tray.querySelectorAll('.gone')) c.classList.remove('gone'); },
 
-    // Коробок с тремя спичками: всё о каждой написано на ней самой. Чиркаешь движением от спички.
-    choose(r, teach) {
-      run = r; picked = null; drag = null;
-      const cards = h('div.cards'), read = id => { picked = id; for (const c of cards.children) c.classList.toggle('on', c.dataset.id === id); };
-      for (const id of run.offer) {
-        const d = defOf(id), lvl = Math.min(5, matchLevel(run.flames, id) + 1);
-        const c = h('div.card', { 'data-id': id, role: 'button', tabindex: 0, 'aria-label': name('matches', id) + '. ' + name('matches', id, 1), style: { '--c': d.color } },
-          crisp(k => matchIcon(id, d.color, k), 86), h('b', { text: name('matches', id) }), h('p', { text: lvl > 1 ? name('matches', id, 2) || name('matches', id, 1) : name('matches', id, 1) }),
-          lvl > 1 ? h('i.lvl', {}, Array.from({ length: lvl }, () => h('u'))) : '');
-        c.addEventListener('pointerdown', e => { read(id); drag = { id, pid: e.pointerId, x: e.clientX, y: e.clientY, c }; });
-        c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { if (picked === id) onStrike(id, null); else read(id); } });
-        cards.append(c);
-      }
-      if (run.offer.length === 1) read(run.offer[0]);
-      tray.replaceChildren(teach ? h('div.teach', {}, h('span.finger'), h('b', { text: t('pick') })) : '', h('div.drawer', {}, cards, h('div.striker')));
-      tray.classList.add('on');
+    // Ящик: спички стоят рядком, под ними тёрка.
+    hand(r, shaken) {
+      run = r; hud.update();
+      const box = h('div.hand', { style: { '--n': Math.max(7, r.hand.length) } }, r.hand.map(uid => {
+        const m = r.match(uid), d = defOf(m.type), l = r.level(m.type);
+        const c = h('div.m', { 'data-uid': uid, role: 'button', 'aria-label': name('matches', m.type) + '. ' + name('matches', m.type, 1), style: { '--c': d.color } }, crisp(k => matchIcon(m.type, d.color, k), 62), l > 1 && m.type !== 'plain' ? h('i', {}, Array.from({ length: l }, () => h('u'))) : '');
+        c.addEventListener('pointerdown', e => onGrab(uid, e)); return c;
+      }));
+      if (!r.hand.length) box.append(h('p', { text: t('handEmpty') }));
+      const lit = r.sticks.some(s => s.state === 'lay' || s.state === 'ember');
+      band.classList.toggle('ready', lit); band.lastChild.textContent = t('strike');
+      tray.className = 'tray on' + (shaken ? ' shake' : '');
+      tray.replaceChildren(tip, finger, h('div.drawer', {}, box, h('div.strip', {}, h('button.shaker', { disabled: !r.shakes || !r.pile.length, 'aria-label': t('shake'), onclick: onShake }, icon('shake', 26), h('b', { text: r.shakes })), band)));
     },
-    // Возвращает true, если палец занят спичкой.
-    drag(e) {
-      if (!drag || e.pointerId !== drag.pid) return false;
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      drag.c.style.setProperty('--dx', dx + 'px'); drag.c.style.setProperty('--dy', dy + 'px');
-      if (Math.hypot(dx, dy) > 26) { const id = drag.id; drag = null; onStrike(id, e); }
-      return true;
+    teach(step) {
+      if (step === lesson) return; lesson = step;
+      finger.className = 'finger' + (step ? ' ' + step : '');
+      if (step) lamp(t('teach_' + step)); clearTimeout(tipT);
+      if (!step) tip.classList.remove('on');
     },
-    drop() { if (drag) { drag.c.style.removeProperty('--dx'); drag.c.style.removeProperty('--dy'); drag = null; } },
-    get picked() { return picked; },
-    nudge() { tray.classList.remove('shake'); void tray.offsetWidth; tray.classList.add('shake'); },
-    struck() { tray.classList.remove('on'); hint.classList.remove('on'); hintT = 0; dots(); },
+    // Награда: три карточки в том же ящике.
+    pick(r) {
+      run = r; hud.tally(false); lesson = null;
+      const cards = h('div.cards', {}, r.offer.map((o, i) => {
+        const match = o.kind === 'match', d = match ? defOf(o.id) : null, have = match ? r.own.filter(m => m.type === o.id).length : 0;
+        return h('div.card' + (match ? '' : '.sticker'), { role: 'button', tabindex: 0, style: { '--c': match ? d.color : '#e9c15a' }, onclick: () => onPick(i) },
+          match ? crisp(k => matchIcon(o.id, d.color, k), 86) : h('em', { text: t('label') }), h('b', { text: name(match ? 'matches' : 'labels', o.id) }), h('p', { text: name(match ? 'matches' : 'labels', o.id, 1) }),
+          match ? h('small', { text: have ? t('have', { n: have }) : t('pair') }) : '');
+      }));
+      tray.className = 'tray on'; tray.replaceChildren(h('div.choose', {}, h('b', { text: r.offer[0] && r.offer[0].kind === 'label' ? t('pickLabel') : t('pickMatch') }), r.picks > 1 ? h('span', { text: t('picksN', { n: r.picks }) }) : ''), h('div.drawer', {}, cards, h('div.striker')));
+    },
   };
+  const finger = h('span.finger'), band = h('div.band', { role: 'button', 'aria-label': t('strike') }, h('span', { text: t('strike') }));
+  band.addEventListener('pointerdown', e => onStriker(e));
   return hud;
 }

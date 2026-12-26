@@ -25,6 +25,7 @@ const P = {
   photo: 'M4 3h16v18H4zM4 16h16',
   sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 4v6M7 14v6',
   pause: 'M8 5v14M16 5v14',
+  shake: 'M7 5h10v14H7zM3 8v8M21 8v8M7 10h10',
   share: 'M12 15V3M7 8l5-5 5 5M5 13v8h14v-8',
 };
 const FILL = new Set(['spark', 'star', 'lock']);

@@ -7,8 +7,8 @@ import { drawLabel } from './label.js';
 
 export function showEnd(app, run, opt, res) {
   const { s } = res, root = app.ui.root, win = run.phase === 'won';
-  const paths = run.flames.map(f => ({ color: MATCHES.find(m => m.id === f.type).color, path: f.path, len: f.len }));
-  const pic = { box: s.box, title: name('boxes', s.box), sub: win ? t('leftN', { n: s.left }) : t('reached', { n: run.n + (win ? 1 : 0) || 1 }), score: s.score, stars: s.stars, paths };
+  const paths = (run.photo || []).map(f => ({ color: MATCHES.find(m => m.id === f.type).color, path: f.path, len: f.len }));
+  const pic = { box: s.box, title: name('boxes', s.box), sub: win ? t('savedN', { n: run.stats.saved }) : t('table', { n: run.n + 1 }), score: s.score, stars: s.stars, paths };
   const W = Math.min(innerWidth * 0.62, (innerHeight - 440) / 1.3, 300), H = W * 1.3;
   const c = board(W, H, () => {}, 'label'), g = c.getContext('2d');
   const t0 = performance.now(), slow = app.save.settings.calm ? 1 : 1500;
@@ -30,13 +30,13 @@ export function showEnd(app, run, opt, res) {
   const go = o => () => { app.audio.ui('tap'); app.start(o); };
   root.className = 'on tab-end';
   root.replaceChildren(h('main.end', {},
-    h('h2', { text: win ? t('won') : run.candle <= 0 ? t('lost') : t('lostBoss') }),
+    h('h2', { text: win ? t('won') : t('lost') }),
     c, stars(s.stars),
     h('div.nums', {},
       h('div', {}, h('span', { text: t('score') }), h('b', { text: num(s.score) })),
-      h('div', {}, h('span', { text: t('shadows') }), h('b', { text: num(s.kills) })),
-      h('div', {}, h('span', { text: t('flashes') }), h('b', { text: num(s.flashes) })),
-      h('div', {}, h('span', { text: t('combo') }), h('b', { text: '×' + s.bestCombo }))),
+      h('div', {}, h('span', { text: t('litN') }), h('b', { text: num(run.stats.lit) })),
+      h('div', {}, h('span', { text: t('bestStrike') }), h('b', { text: num(run.stats.bestGain) })),
+      h('div', {}, h('span', { text: t('combo') }), h('b', { text: '×' + run.stats.bestCount }))),
     h('div.gain', {}, icon('spark', 22), gain),
     news.length ? h('ul.news', {}, news.slice(0, 4).map(x => h('li', {}, x))) : '',
     h('button.striker', { onclick: nextBox ? go({ box: nextBox.id, heat: 0 }) : go(opt) }, h('span', { text: nextBox ? t('next', { x: name('boxes', nextBox.id) }) : t('again') })),

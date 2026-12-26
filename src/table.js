@@ -189,7 +189,7 @@ export class Run {
     if (d.wait && !s.woke) { s.state = 'wait'; return; }
     s.state = 'burn'; s.k = 0; s.two = 0; s.lvl = this.level(s.type); const l = s.lvl, m = this.match(s.uid);
     this.tempo++;
-    s.dur = Math.max(7, 24 * 0.962 ** this.tempo) * (d.slow || 1);
+    s.dur = Math.max(12, 38 * 0.965 ** this.tempo) * (d.slow || 1);
     this.lit.add(s.e); this.stats.lit++; this.stats.byMatch[s.type] = (this.stats.byMatch[s.type] || 0) + 1;
     let add = 1; for (const q of this.sticks) if (q !== s && q.state === 'burn' && defOf(q.act).rush) add += val(defOf(q.act).rush, q.lvl);
     this.count += add;

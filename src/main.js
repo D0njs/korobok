@@ -1,32 +1,31 @@
-// Сердце: время, палец, переходы между мгновениями партии.
-import { Run, CX, CY, SAUCER, LEASH, W, H, LOOP } from './sim.js';
-import { createRenderer } from './render.js';
+// Сердце: время, палец, переходы между выкладкой, огнём, наградой и итогом.
+import { Run, W, H, L, NODES, EDGES } from './table.js';
+import { createRenderer } from './draw.js';
 import { createAudio } from './audio.js';
 import { createHud } from './hud.js';
 import { createUI, today } from './ui.js';
 import { showEnd, share } from './end.js';
 import { finish } from './progress.js';
 import { load, store } from './save.js';
-import { LABELS } from './matches.js';
-import { h, icon, toast } from './dom.js';
+import { BOXES } from './boxes.js';
+import { h } from './dom.js';
 import { t, name, setLang } from './i18n.js';
 
-const TICK = 1000 / 60, REWIND = 700;
+const TICK = 1000 / 60, LIFT = 52, TORCH = 12000;    // LIFT: спичка видна над пальцем, а не под ним; TORCH: сколько живёт огонь в пальцах
 const save = load();
 setLang(save.settings.lang);
 const stage = document.getElementById('stage'), hudRoot = document.getElementById('hud');
-const view = { mode: 'title', rewind: 0, alpha: 0, calm: false };
-let run = null, opt = null, mode = 'title', paused = false, acc = 0, last = 0, slow = 0, clock = 0;
-let ctrl = null, aim = [CX, CY], lock = null, homeT = 0;
+const view = { mode: 'title', calm: false, drag: null, torch: null, hover: new Set(), tip: null };
+let run = null, opt = null, mode = 'title', paused = false, acc = 0, last = 0, clock = 0, slow = 0, fast = false, then = null, hold = null, lock = null;
 
 let renderer;
 try { renderer = createRenderer(stage); }
 catch (e) { console.error(e); document.getElementById('screen').replaceChildren(h('p.fatal', { text: t('noGL') })); throw e; }
 const audio = createAudio();
-const fit = () => renderer.resize(hudRoot.firstChild.offsetHeight || 72, 12);   // поле не прячется под верхней панелью
+const fit = () => { const [a, b] = hud.insets(); renderer.resize(a, b); };
 const setBox = id => { renderer.setBox(id); document.body.dataset.box = id; };   // экраны печатаются теми же красками
-const app = { save, audio, renderer, setBox, start, home, share, apply };
-const hud = createHud(hudRoot, { onPause: () => pause(true), onStrike: strike });
+const app = { save, audio, renderer, setBox, start, home, share, apply, resume };
+const hud = createHud(hudRoot, { onPause: () => pause(true), onGrab: grabHand, onStriker: grabStriker, onShake: shake, onPick: pick });
 const ui = app.ui = createUI(app);
 
 function apply() {
@@ -37,178 +36,190 @@ const buzz = p => { if (save.settings.buzz && navigator.vibrate) navigator.vibra
 const awake = async on => {
   try { if (on && !lock && navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); else if (!on && lock) { await lock.release(); lock = null; } } catch { lock = null; }
 };
-
-function setMode(m) { mode = m; view.mode = m; clock = 0; audio.mode(m === 'burn' ? 'burn' : m); }
+function setMode(m) { mode = m; view.mode = m; clock = 0; audio.mode({ lay: 'choose', pick: 'choose' }[m] || m); }
 
 function home() {
-  run = null; paused = false; awake(false); hud.hide(); setMode('title');
+  run = null; paused = false; then = null; drop(); awake(false); hud.hide(); setMode('title');
   setBox(save.box); ui.show('boxes');
 }
-
 function start(o) {
-  opt = o; paused = false;
-  const label = LABELS.find(l => l.id === (o.label || save.label)) || LABELS[0];
-  const first = !save.totals.runs;                  // самая первая партия: больше воска и одна простая спичка в начале
-  run = new Run({
-    ...o, seed: o.seed ?? (Math.random() * 2 ** 32) >>> 0, pool: o.pool || save.matches, mods: first ? { ...label.mods, wax: (label.mods.wax || 0) + 8 } : label.mods, first,
-  });
-  if (first) run.offer = ['plain'];
-  setBox(run.box.id); ui.hide(); hud.begin(run); fit(); awake(true);
-  offer();
+  opt = o; save.run = null;
+  run = new Run({ ...o, seed: o.seed ?? (Math.random() * 2 ** 32) >>> 0, pool: o.pool || save.matches, label: o.label || save.label });
+  enter();
+}
+// Партия переживает закрытие игры: между чирками она целиком лежит в сохранении.
+const keep = () => { if (!run || opt.daily) return; const d = { ...run }; for (const k of ['box', 'events', 'due', 'lit', 'panes', 'gusts']) delete d[k]; save.run = { opt, d }; store(save); };
+function resume() {
+  const r = save.run;
+  try { opt = r.opt; run = Object.assign(new Run({ ...opt, seed: 1 }), r.d); run.events = []; if (!['lay', 'pick'].includes(run.phase)) throw 0; } catch { save.run = null; home(); return; }
+  enter();
+}
+function enter() {
+  paused = false; then = null; fast = false;
+  setBox(run.box.id); ui.hide(); hud.begin(run); fit(); awake(true); run.events = run.events.filter(e => e.type === 'deal');
+  turn();
 }
 
-// Коробок открывается сразу, ещё пока огни бегут назад: кто решил быстро, не ждёт ни мгновения.
-function offer(back = false) {
-  setMode('choose');
-  if (back) { view.mode = 'rewind'; view.rewind = 0; audio.mode('rewind'); }
-  hud.choose(run, save.totals.runs < 2 && run.n < 2); hud.dots(); hud.update();
-  const loop = t('loopN', { n: run.n + 1 }), of = run.endless ? '' : t('ofN', { n: run.loops }), n = run.debt.size;
-  if (back) hud.banner(n ? t('leaked', { n }) : t('clean'), loop + ' ' + of, n ? 'bad' : 'good');
-  else hud.banner(loop, of);
-  if (run.n === run.bossAt && !run.endless) hint('boss');
-  else if (run.n > 0 && run.debt.size) hint('debt');
+// Чей ход: рука, награда или конец.
+function turn() {
+  keep();
+  if (run.phase === 'pick') { setMode('pick'); hud.pick(run); return; }
+  setMode('lay'); hud.hand(run); teach();
 }
-
-function strike(id, e) {
-  if (mode !== 'choose' || !run.strike(id)) return;
-  aim = [run.live.x, run.live.y]; homeT = 0; acc = 0;
-  ctrl = e ? { pid: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' } : null;
-  if (e) try { document.documentElement.setPointerCapture(e.pointerId); } catch { /* палец уже поднят */ }
-  setMode('burn'); hud.struck(); buzz(18);
-  flush();
-  if (run.n === 0) hint(save.seen.slash === 2 ? 'move' : 'slash'); else if (run.n === 1) hint('echo'); else if (run.n >= 2 && !run.stats.flashes) hint('flash');
+function pick(i) {
+  if (mode !== 'pick' || clock < 350) return;
+  const n = run.n; audio.ui('buy'); buzz(15); run.pick(i); flush();
+  if (run.n !== n) hud.begin(run);
+  turn();
 }
+function shake() { if (mode === 'lay' && !hold && run.shake()) { audio.ui('card'); buzz([15, 20, 15]); flush(); hud.hand(run, true); keep(); } }
 
-// Подсказка показывается не больше двух раз за всё время.
-function hint(id) {
-  const k = save.seen[id] || 0;
-  if (k >= 2) return;
-  save.seen[id] = k + 1;
-  hud.hint(t('hint' + id[0].toUpperCase() + id.slice(1)));
+// Подсказки ведут за руку первые чирки, потом молчат.
+function teach() {
+  const s = save.seen, n = run.sticks.filter(q => q.state === 'lay').length;
+  if ((s.strike || 0) > 2) { hud.teach(null); return; }
+  hud.teach(n < 3 ? (n ? 'join' : 'lay') : 'strike');
 }
 
 function flush() {
   for (const e of run.events) {
-    renderer.event(e); audio.event(e);
+    renderer.event(e); sound(e); hud.event(e, run);
     switch (e.type) {
-      case 'kill': hud.combo(e.combo); if (e.live && e.slash) { buzz(8); if (!view.calm) slow = Math.min(75, Math.max(slow, 0) + 26); } break;
-      case 'cut': if (e.live) { buzz(22); save.seen.slash = 2; if (!view.calm) slow = 110; } break;
-      case 'flash': if (e.live) { buzz(12); if (!view.calm) slow = Math.max(slow, 80); save.seen.flash = 2; } break;
-      case 'leak': buzz([20, 30, 20]); break;
-      case 'out': if (e.live && e.why !== 'burnt') { buzz(60); hint('out'); } break;
-      case 'bossDead': buzz([40, 60, 120]); break;
+      case 'light': buzz(5); break;
+      case 'window': buzz(14); if (!view.calm) slow = Math.max(slow, 50); break;
+      case 'flash': buzz(10); break;
+      case 'boom': buzz(24); if (!view.calm) slow = 90; break;
+      case 'bank': photo(e); break;
+      case 'dawn': buzz([30, 50, 30, 50, 120]); break;
     }
   }
   run.events.length = 0;
 }
+// ponytail: пока звук не знает новой игры, говорим с ним прежними словами; уйдёт вместе со старым audio.js
+const OLD = { light: e => ({ type: 'kill', kind: 'mote', combo: e.count, live: true, x: e.x, y: e.y }), window: e => ({ ...e, type: 'cheer' }), lay: e => ({ ...e, type: 'spawn', kind: 'mote' }) };
+const sound = e => { try { audio.event(audio.table || !OLD[e.type] ? e : OLD[e.type](e)); } catch (x) { console.warn(x); } };
 
-function tick() {
-  if (ctrl && !ctrl.up && run.live) {                // палец не может убежать от огонька слишком далеко
-    const f = run.live, dx = aim[0] - f.x, dy = aim[1] - f.y, d = Math.hypot(dx, dy);
-    const rope = run.tired ? 46 : LEASH;             // запас пуст: огонёк не должен плестись за давним взмахом
-    if (d > rope && !ctrl.mouse) { aim[0] = f.x + dx / d * rope; aim[1] = f.y + dy / d * rope; }
-    aim[0] = Math.max(4, Math.min(W - 4, aim[0])); aim[1] = Math.max(4, Math.min(H - 4, aim[1]));   // за краем поля нет мёртвого хода
-  }
-  const was = run.n;
-  run.step(aim[0], aim[1]);
-  audio.tick(run);
-  if (run.live && run.hazards.some(z => z.wait > 0)) hint2('hazard');
-  if (run.live && run.live.home && run.foes.length && run.t > 60) { if (++homeT === 80) hint('far'); } else homeT = 0;
-  flush(); hud.update();
-  if (run.phase === 'won' || run.phase === 'lost') { setMode('end'); hud.noHint(); return; }
-  if (run.n !== was) {
-    ctrl = null; offer(true);
-  }
+// Лучшая фигура партии остаётся на снимке.
+function photo(e) {
+  if (run.photo && e.gain < run.photoGain) return;
+  run.photoGain = e.gain;
+  run.photo = run.sticks.filter(s => s.state === 'ash' || s.state === 'ember').map(s => { const a = NODES[EDGES[s.e].a], b = NODES[EDGES[s.e].b]; return { type: s.type, len: 2, path: Float32Array.of(a.x, a.y + 50, b.x, b.y + 50) }; });
 }
-let hazardShown = false;
-const hint2 = id => { if (!hazardShown) { hazardShown = true; hint(id); } };
+
+function settle() {                                  // чирок окончен: дать полюбоваться и передать ход
+  const over = run.phase;
+  if (over === 'burn') return;
+  setMode(over === 'lay' || over === 'pick' ? 'rest' : 'end');
+  then = { at: over === 'lay' ? 700 : over === 'pick' ? 1700 : 2100, go: over === 'lay' || over === 'pick' ? turn : over_ };
+}
+function over_() {
+  run.told = true; awake(false); hud.hide(); save.run = null;
+  const res = finish(save, run, opt, today());
+  store(save); audio.ui(run.phase === 'won' ? 'win' : 'lose');
+  showEnd(app, run, opt, res);
+}
 
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(50, now - last || 16); last = now;
   let k = 1;
-  if (slow > 0) { slow -= dt; k = 0.22; }
+  if (slow > 0) { slow -= dt; k = 0.25; }
   if (run && !paused) {
     clock += dt;
     if (mode === 'burn') {
-      acc += dt * k * (run.phase === 'after' ? 3 : 1);
-      while (acc >= TICK && mode === 'burn') { acc -= TICK; tick(); }
-      view.alpha = acc / TICK;
-    } else if (mode === 'choose' && view.mode === 'rewind') {
-      view.rewind = Math.min(1, clock / REWIND);
-      if (clock >= REWIND) { view.mode = 'choose'; audio.mode('choose'); }
-    } else if (mode === 'end') {
-      k = 0.35;
-      if (clock > 2100 && !run.told) {
-        run.told = true; awake(false); hud.hide();
-        const res = finish(save, run, opt, today());
-        store(save); audio.ui(run.phase === 'won' ? 'win' : 'lose');
-        showEnd(app, run, opt, res);
-        run.foes = []; run.hazards = []; run.boss = null; run.t = 0; acc = 0;
-      }
-      if (run.told) { k = 1; dance(dt); }
+      for (acc += dt * k * (fast ? 3 : 1); acc >= TICK && mode === 'burn'; acc -= TICK) { run.step(); flush(); if (run.phase !== 'burn') { settle(); break; } }
+      hud.burn(run);
     }
+    if (then && clock >= then.at) { const go = then.go; then = null; go(); }
+    if (view.torch && (view.torch.age += dt / TORCH) >= 1) { drop(); audio.ui('tap'); hud.say(t('burntFinger')); }
   }
   renderer.frame(run, view, paused ? 0 : dt * k / 1000);
 }
 
-// За итогом партии все её спички снова и снова танцуют свой общий танец.
-function dance(dt) {
-  for (acc += dt; acc >= TICK; acc -= TICK) run.t = (run.t + 1) % LOOP;
-  view.alpha = acc / TICK; view.mode = 'burn';
-  for (const f of run.flames) { f.on = run.t < f.len; if (f.on) { f.x = f.path[run.t * 2]; f.y = f.path[run.t * 2 + 1]; } }
-}
-
 function pause(on) {
   if (!run || run.told || paused === on) return;
-  paused = on; audio.mode(on ? 'pause' : mode);
+  paused = on; drop(); audio.mode(on ? 'pause' : mode === 'burn' ? 'burn' : 'choose');
   const root = ui.root;
-  if (!on) { root.className = ''; root.replaceChildren(); ctrl = null; return; }
+  if (!on) { root.className = ''; root.replaceChildren(); return; }
   root.className = 'on tab-pause';
-  root.replaceChildren(h('main.pause', {}, h('h2', { text: t('pause') }), h('p.note', { text: name('boxes', run.box.id) }),
+  root.replaceChildren(h('main.pause', {}, h('h2', { text: t('pause') }), h('p.note', { text: name('boxes', run.box.id) + '. ' + name('boxes', run.box.id, 1) }),
     h('button.striker', { onclick: () => pause(false) }, h('span', { text: t('resume') })),
     h('button.plain', { text: t('restart'), onclick: () => start(opt) }),
-    h('button.plain', { text: t('leave'), onclick: home })));
+    h('button.plain', { text: t('leave'), onclick: () => { ui.root.className = ''; home(); } })));
 }
 
-// Палец. Движение относительное: огонёк не прячется под пальцем, вести можно откуда угодно.
-const grab = e => { ctrl = { pid: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' }; if (run && run.live) aim = [run.live.x, run.live.y]; };
+// ——— палец ———
+const near = (x, y, was) => {                        // ближайшее свободное ребро; выбранное держится чуть цепче
+  let best = null, bd = L * 0.56;
+  for (const e of EDGES) { const d = Math.hypot(e.x - x, e.y - y) - (e.id === was ? 7 : 0); if (d < bd && run.free(e.id)) { bd = d; best = e.id; } }
+  return best;
+};
+const knot = (x, y) => {                             // ближайший узел, от которого есть чему загореться
+  let best = null, bd = 46;
+  for (const n of NODES) { const d = Math.hypot(n.x - x, n.y - y); if (d < bd && !run.dry(n.id) && n.out.some(e => run.at(e))) { bd = d; best = n.id; } }
+  return best;
+};
+function drop() { if (hold) hud.release(); hold = null; view.drag = view.torch = view.tip = null; view.hover = new Set(); }
+function begin(e, o) { audio.unlock(); hold = { pid: e.pointerId, x: e.clientX, y: e.clientY, moved: false, ...o }; try { document.documentElement.setPointerCapture(e.pointerId); } catch { /* палец уже поднят */ } e.preventDefault(); }
+function grabHand(uid, e) { if (mode === 'lay' && !hold && !paused) begin(e, { uid, type: run.match(uid).type }); }
+function grabStriker(e) { if (mode === 'lay' && !hold && !paused) begin(e, { torch: true }); }
 addEventListener('pointerdown', e => {
   audio.unlock();
-  if (paused || !run || e.target.closest('button,.card,#screen')) return;
-  if (mode === 'burn') { if (!ctrl || ctrl.up) { grab(e); e.preventDefault(); } }
-  else if (mode === 'choose') { if (!hud.picked) hud.nudge(); else ctrl = { pid: e.pointerId, x: e.clientX, y: e.clientY, wait: true }; }
+  if (paused || !run || hold || e.target.closest('button,.m,.band,.card,#screen')) return;
+  if (mode === 'burn') { fast = true; return; }
+  if (mode !== 'lay') return;
+  const [x, y] = renderer.toWorld(e.clientX, e.clientY);
+  let s = null, bd = 24;
+  for (const q of run.sticks) { if (q.state !== 'lay') continue; const u = Math.cos(q.ang), v = Math.sin(q.ang), k = Math.max(-34, Math.min(34, (x - q.x) * u + (y - q.y) * v)), d = Math.hypot(x - q.x - u * k, y - q.y - v * k); if (d < bd) { bd = d; s = q; } }
+  if (s) { begin(e, { uid: s.uid, type: s.type, edge: s.e }); hud.tip(s.type, s.lvl); }
 }, { passive: false });
 addEventListener('pointermove', e => {
-  if (mode === 'choose') {
-    if (hud.drag(e)) return;
-    if (ctrl && ctrl.wait && e.pointerId === ctrl.pid && Math.hypot(e.clientX - ctrl.x, e.clientY - ctrl.y) > 26) strike(hud.picked, e);
+  if (!hold || e.pointerId !== hold.pid) return;
+  if (!hold.moved) {
+    if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) < (hold.torch ? 22 : 7)) return;
+    hold.moved = true;
+    if (hold.torch) { if (!run.sticks.some(s => s.state === 'lay' || s.state === 'ember')) { drop(); hud.say(t('empty')); return; } view.torch = { x: 0, y: 0, node: null, age: 0 }; sound({ type: 'strike', x: W / 2, y: H }); buzz(20); hud.teach(null); }
+    else { if (hold.edge !== undefined) { run.lift(hold.uid); flush(); hud.hand(run); } hud.take(hold.uid); }
+  }
+  const [x, y] = renderer.toWorld(e.clientX, e.clientY - LIFT);
+  if (hold.torch) {
+    const T = view.torch, was = T.node; T.x = x; T.y = y; T.node = knot(x, y);
+    if (T.node !== was) { view.hover = T.node === null ? new Set() : run.reach(T.node); hud.aim(view.hover.size); if (T.node !== null) buzz(6); }
     return;
   }
-  if (mode !== 'burn' || paused || !ctrl || e.pointerId !== ctrl.pid) return;
-  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [], p = evs.length ? evs[evs.length - 1] : e;
-  if (ctrl.mouse) { aim = renderer.toWorld(p.clientX, p.clientY); return; }
-  const k = save.settings.sens / renderer.scale();
-  aim[0] += (p.clientX - ctrl.x) * k; aim[1] += (p.clientY - ctrl.y) * k;
-  ctrl.x = p.clientX; ctrl.y = p.clientY;
+  const edge = near(x, y, view.drag && view.drag.edge), l = run.level(hold.type);
+  if (view.drag && edge !== null && edge !== view.drag.edge) buzz(4);
+  view.drag = { type: hold.type, lvl: l, uid: hold.uid, x, y, edge, ang: edge === null ? -Math.PI / 2 : EDGES[edge].ang };
 });
-const lift = e => { hud.drop(); if (ctrl && e.pointerId === ctrl.pid) { if (ctrl.wait) ctrl = null; else if (!ctrl.mouse) ctrl.up = true; } };
+const lift = e => {
+  fast = false;
+  if (!hold || e.pointerId !== hold.pid) return;
+  const q = hold, d = view.drag, T = view.torch; drop();
+  if (!q.moved) { if (q.type) hud.tip(q.type, run.level(q.type)); return; }
+  if (q.torch) {
+    hud.aim(0);
+    if (T && T.node !== null && e.type === 'pointerup' && run.strike(T.node)) { save.seen.strike = (save.seen.strike || 0) + 1; acc = 0; setMode('burn'); hud.struck(); flush(); }
+    else teach();
+    return;
+  }
+  if (d && d.edge !== null && run.lay(q.uid, d.edge)) { buzz(12); flush(); }
+  hud.hand(run); teach();
+};
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 for (const ev of ['gesturestart', 'contextmenu', 'dblclick']) addEventListener(ev, e => e.preventDefault());
 addEventListener('touchmove', e => { if (!e.target.closest('#screen')) e.preventDefault(); }, { passive: false });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode !== 'title' && mode !== 'end') pause(true); store(save); } else { audio.unlock(); if (run && !paused) awake(true); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode === 'burn') pause(true); store(save); } else { audio.unlock(); if (run && !paused) awake(true); } });
 addEventListener('keydown', e => { if (e.key === 'Escape' && run) pause(!paused); });
 addEventListener('resize', () => { fit(); if (mode === 'title' && !document.activeElement.closest('select,input')) ui.show('boxes'); });
 
-apply();
-fit();
-if (save.totals.runs) home(); else { setBox('kitchen'); start({ box: 'kitchen', heat: 0 }); }
+apply(); fit();
+if (save.run) resume(); else if (save.totals.runs) home(); else start({ box: BOXES[0].id, heat: 0 });
 requestAnimationFrame(frame);
-document.fonts.ready.then(() => { if (mode === 'title') ui.show('boxes'); });
+document.fonts.ready.then(() => { fit(); if (mode === 'title') ui.show('boxes'); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   const had = navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && mode === 'title') location.reload(); });
 }
-window.korobok = { offer, get run() { return run; }, get mode() { return mode; }, save, app };   // для проверок
+window.korobok = { get run() { return run; }, get mode() { return mode; }, save, app, view, NODES, EDGES, show: () => { hud.begin(run); turn(); }, burn: n => { if (run.strike(n)) { setMode('burn'); hud.struck(); flush(); } } };   // для проверок

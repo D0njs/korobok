@@ -47,7 +47,7 @@ export function finish(save, run, opt, date) {
   save.sparks += out.sparks + out.bonus;
   out.canBuy = !afford && save.sparks >= before;
 
-  save.album.unshift({ box: s.box, heat: s.heat, score: s.score, stars: s.stars, date, paths: run.flames.map(f => ({ c: MATCHES.find(m => m.id === f.type).color, p: packPath(f) })) });
+  save.album.unshift({ box: s.box, heat: s.heat, score: s.score, stars: s.stars, date, paths: (run.photo || []).map(f => ({ c: MATCHES.find(m => m.id === f.type).color, p: packPath(f) })) });
   save.album.length = Math.min(save.album.length, ALBUM);
   return out;
 }

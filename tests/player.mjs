@@ -34,7 +34,7 @@ export function play(player, opt, seed) {
   }
   r.log = log; return r;
 }
-if (process.argv[1]?.endsWith('player.mjs')) {
+if (globalThis.process?.argv[1]?.endsWith('player.mjs')) {
   const [, , box = 'kitchen', heat = 0, n = 40] = process.argv, rows = [];
   for (const p of ['random', 'line', 'smart']) {
     const N = p === 'smart' ? Math.min(12, n) : +n, runs = Array.from({ length: N }, (_, i) => play(p, { box, heat: +heat, label: 'swallow' }, i + 1));

@@ -8,7 +8,7 @@ const fresh = () => ({
   best: {},            // { box: { heat: { stars, score } } }
   endless: {},         // { box: score }
   daily: { date: '', score: 0, streak: 0, last: '' },
-  goals: [], orders: [0, 1, 2].map(makeOrder), nextOrder: 3,
+  run: null, goals: [], orders: [0, 1, 2].map(makeOrder), nextOrder: 3,
   totals: emptyTotals(), album: [], seen: {}, box: 'kitchen', heat: {},
   settings: { music: 0.7, sfx: 0.9, buzz: true, calm: false, sens: 1.25, lang: '' },
 });
@@ -17,6 +17,7 @@ const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 function merge(base, got) {
   for (const k of Object.keys(base)) {
     const a = base[k], b = got[k];
+    if (k === 'run') { base.run = isObj(b) && b.d && b.opt ? b : null; continue; }
     if (b === undefined || b === null) continue;
     if (Array.isArray(a)) { if (Array.isArray(b)) base[k] = b; }
     else if (isObj(a)) { if (isObj(b)) base[k] = Object.keys(a).length ? { ...b, ...merge(a, b) } : b; }
