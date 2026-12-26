@@ -41,7 +41,7 @@ export function createUI(app) {
     if (c) rail.scrollLeft = c.offsetLeft - (rail.clientWidth - c.clientWidth) / 2;
   }
   function boxes() {
-    const W = Math.min(300, innerWidth * 0.68, (innerHeight - 430) / 1.3), H = W * 1.3, info = h('div.info');
+    const W = Math.min(300, innerWidth * 0.7, (innerHeight - 424) / 1.3), H = W * 1.3, info = h('div.info');
     rail = h('div.rail', {}, BOXES.map((b, i) => {
       const open = boxOpen(save, i), rec = Object.values(save.best[b.id] || {});
       return h('div.slot', { 'data-i': i, onclick: () => { save.box = b.id; const c = rail.children[i]; rail.scrollTo({ left: c.offsetLeft - (rail.clientWidth - c.clientWidth) / 2, behavior: 'smooth' }); } },
@@ -53,7 +53,6 @@ export function createUI(app) {
       const step = d => { save.heat[b.id] = heat + d; app.audio.ui('tap'); fill(); };
       for (const c of rail.children) c.classList.toggle('on', +c.dataset.i === i);
       info.replaceChildren(
-        h('h3', { text: name('boxes', b.id) }),
         h('p', { text: open ? name('boxes', b.id, 1) : t('locked', { x: name('boxes', BOXES[i - 1].id) }) }),
         open && top > 0 ? h('div.grade', {},
           h('button', { disabled: heat <= 0, 'aria-label': '-', onclick: () => step(-1), text: '−' }),
@@ -74,7 +73,7 @@ export function createUI(app) {
         const mid = rail.scrollLeft + rail.clientWidth / 2;
         let bi = 0, bd = 1e9;
         [...rail.children].forEach((c, i) => { const d = Math.abs(c.offsetLeft + c.clientWidth / 2 - mid); if (d < bd) { bd = d; bi = i; } });
-        if (BOXES[bi].id !== save.box) { save.box = BOXES[bi].id; app.renderer.setBox(save.box); app.audio.ui('card'); store(save); }
+        if (BOXES[bi].id !== save.box) { save.box = BOXES[bi].id; app.setBox(save.box); app.audio.ui('card'); store(save); }
         fill();
       }, 90);
     }, { passive: true });
@@ -129,7 +128,7 @@ export function createUI(app) {
   function album() {
     const w = Math.min(190, (innerWidth - 56) / 2), hh = w * 1.3;
     return [head(t('album')), save.album.length ? '' : h('p.note', { text: t('noPhotos') }),
-      h('div.photos', {}, save.album.map(a => h('button', { 'aria-label': name('boxes', a.box) + ' ' + num(a.score), onclick: () => photo(a) }, board(w, hh, g => drawLabel(g, 0, 0, w, hh, photoOpts(a)), 'label'))))];
+      h('div.photos', {}, save.album.length ? '' : [1, 2, 3, 4].map(() => h('span.empty', { text: '?', 'aria-hidden': 'true' })), save.album.map(a => h('button', { 'aria-label': name('boxes', a.box) + ' ' + num(a.score), onclick: () => photo(a) }, board(w, hh, g => drawLabel(g, 0, 0, w, hh, photoOpts(a)), 'label'))))];
   }
   function photo(a) {
     const w = Math.min(innerWidth - 48, (innerHeight - 220) / 1.3, 420), hh = w * 1.3;

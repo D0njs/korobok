@@ -23,7 +23,8 @@ let renderer;
 try { renderer = createRenderer(stage); }
 catch (e) { console.error(e); document.getElementById('screen').replaceChildren(h('p.fatal', { text: t('noGL') })); throw e; }
 const audio = createAudio();
-const app = { save, audio, renderer, start, home, share, apply };
+const setBox = id => { renderer.setBox(id); document.body.dataset.box = id; };   // экраны печатаются теми же красками
+const app = { save, audio, renderer, setBox, start, home, share, apply };
 const hud = createHud(hudRoot, { onPause: () => pause(true), onStrike: strike });
 const ui = app.ui = createUI(app);
 
@@ -40,7 +41,7 @@ function setMode(m) { mode = m; view.mode = m; clock = 0; audio.mode(m === 'burn
 
 function home() {
   run = null; paused = false; awake(false); hud.hide(); setMode('title');
-  renderer.setBox(save.box); ui.show('boxes');
+  setBox(save.box); ui.show('boxes');
 }
 
 function start(o) {
@@ -51,7 +52,7 @@ function start(o) {
     ...o, seed: o.seed ?? (Math.random() * 2 ** 32) >>> 0, pool: o.pool || save.matches, mods: first ? { ...label.mods, wax: (label.mods.wax || 0) + 8 } : label.mods, first,
   });
   if (first) run.offer = ['plain'];
-  renderer.setBox(run.box.id); ui.hide(); hud.begin(run); awake(true);
+  setBox(run.box.id); ui.hide(); hud.begin(run); awake(true);
   offer();
 }
 
@@ -200,7 +201,7 @@ addEventListener('resize', () => { renderer.resize(); if (mode === 'title' && !d
 
 apply();
 renderer.resize();
-if (save.totals.runs) home(); else { renderer.setBox('kitchen'); start({ box: 'kitchen', heat: 0 }); }
+if (save.totals.runs) home(); else { setBox('kitchen'); start({ box: 'kitchen', heat: 0 }); }
 requestAnimationFrame(frame);
 document.fonts.ready.then(() => { if (mode === 'title') ui.show('boxes'); });
 
