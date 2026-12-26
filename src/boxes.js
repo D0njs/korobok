@@ -7,12 +7,12 @@ const TAU = Math.PI * 2;
 
 // foes: [вид, вес, с какой петли]; hazards: [беда, с какой петли, как часто]; base и grow: сколько теней в слое n, tough: насколько слой крепче предыдущего.
 export const BOXES = [
-  { id: 'kitchen', boss: 'snuffer', rule: 'burner', base: 3.4, grow: 0.7, tough: 0.23, foes: [['mote', 10, 0], ['moth', 6, 1], ['soot', 4, 3], ['ball', 3, 4]], hazards: [['drop', 1, 0.9]] },
-  { id: 'attic', boss: 'queen', rule: 'dust', base: 3.8, grow: 0.8, tough: 0.2, foes: [['mote', 8, 0], ['moth', 6, 0], ['spider', 6, 1], ['soot', 4, 3]], hazards: [['draft', 1, 0.6]] },
-  { id: 'forest', boss: 'owl', rule: 'wind', base: 3.8, grow: 0.75, tough: 0.18, foes: [['mote', 5, 0], ['moth', 3, 1], ['bat', 8, 0], ['burr', 4, 2], ['beetle', 3, 3], ['ball', 3, 4]], hazards: [['draft', 1, 0.4], ['drop', 3, 0.4]] },
-  { id: 'sea', boss: 'angler', rule: 'beam', base: 3.9, grow: 0.8, tough: 0.2, foes: [['mote', 7, 0], ['spider', 5, 1], ['jelly', 6, 1], ['ball', 3, 4]], hazards: [['wave', 1, 0.6], ['drop', 3, 0.5]] },
-  { id: 'theatre', boss: 'puppet', rule: 'cheer', base: 3.9, grow: 0.8, tough: 0.2, foes: [['mote', 5, 0], ['twin', 7, 0], ['mask', 6, 1], ['moth', 4, 1], ['soot', 3, 4]], hazards: [['spot', 1, 0.6]] },
-  { id: 'blizzard', boss: 'winter', rule: 'warmth', base: 3.9, grow: 0.8, tough: 0.2, foes: [['flake', 9, 0], ['mote', 4, 0], ['wolf', 6, 1], ['soot', 4, 3], ['burr', 3, 4]], hazards: [['frost', 1, 0.6], ['draft', 3, 0.5]] },
+  { id: 'kitchen', boss: 'snuffer', rule: 'burner', base: 3.4, grow: 1.1, tough: 0.7, foes: [['mote', 10, 0], ['moth', 6, 1], ['soot', 4, 3], ['ball', 3, 4]], hazards: [['drop', 1, 0.9]] },
+  { id: 'attic', boss: 'queen', rule: 'dust', base: 3.8, grow: 1, tough: 0.64, foes: [['mote', 8, 0], ['moth', 6, 0], ['spider', 6, 1], ['soot', 4, 3]], hazards: [['draft', 1, 0.6]] },
+  { id: 'forest', boss: 'owl', rule: 'wind', base: 3.8, grow: 1, tough: 0.6, foes: [['mote', 5, 0], ['moth', 3, 1], ['bat', 8, 0], ['burr', 4, 2], ['beetle', 3, 3], ['ball', 3, 4]], hazards: [['draft', 1, 0.4], ['drop', 3, 0.4]] },
+  { id: 'sea', boss: 'angler', rule: 'beam', base: 3.9, grow: 1, tough: 0.58, foes: [['mote', 7, 0], ['spider', 5, 1], ['jelly', 6, 1], ['ball', 3, 4]], hazards: [['wave', 1, 0.6], ['drop', 3, 0.5]] },
+  { id: 'theatre', boss: 'puppet', rule: 'cheer', base: 3.9, grow: 1, tough: 0.7, foes: [['mote', 5, 0], ['twin', 7, 0], ['mask', 6, 1], ['moth', 4, 1], ['soot', 3, 4]], hazards: [['spot', 1, 0.6]] },
+  { id: 'blizzard', boss: 'winter', rule: 'warmth', base: 3.9, grow: 1, tough: 0.6, foes: [['flake', 9, 0], ['mote', 4, 0], ['wolf', 6, 1], ['soot', 4, 3], ['burr', 3, 4]], hazards: [['frost', 1, 0.6], ['draft', 3, 0.5]] },
 ];
 
 // Ступени жара. Каждая добавляет своё условие к условиям всех ступеней ниже.
@@ -21,7 +21,7 @@ export const HEATS = [
   { id: 'drafty', on(run) { run.hazardK = 0.2; } },                    // беды с первой петли и чаще
   { id: 'hungry', on(run) { run.hard = 4.2; } },                       // у свечи тени набирают силу быстрее
   { id: 'thrifty', on(run) { run.mods.choices = Math.max(1, run.mods.choices - 1); } },   // выбор из двух
-  { id: 'grudge', on(run) { run.grudge = 1.8; } },                     // кто дошёл до свечи, вернётся крепче
+  { id: 'grudge', on(run) { run.grudge = 1.6; } },                     // кто дошёл до свечи, вернётся крепче
   { id: 'thin', on(run) { run.trim(2); } },                            // воска меньше на два
   { id: 'vanguard', on(run) { run.vanguard = true; } },                // в каждом слое есть вожак
   { id: 'damp', on(run) { run.damp = 150; } },                         // спичка разгорается две с половиной секунды

@@ -48,7 +48,7 @@ function pick(run) { return get('match') && run.n === num('loop', 0) ? get('matc
 if (view0 === 'game') {
   document.body.className = 'game';
   const { createRenderer } = await import('../src/render.js');
-  const canvas = el('canvas', { id: 'stage' }), R = createRenderer(canvas);
+  const canvas = el('canvas', { id: 'stage' }), R = createRenderer(canvas, shot);
   if (get('q')) R.setQuality(get('q')); else if (shot) R.setQuality('high');
   const box = get('box', 'kitchen'), mode = get('mode', 'burn'), loop = num('loop', 3), t = num('t', 360);
   R.setBox(box); R.resize();

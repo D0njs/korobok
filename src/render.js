@@ -2,9 +2,8 @@
 import { W, H } from './sim.js';
 import { FOES } from './foes.js';
 import * as S from './shaders.js';
-import { program, Batch, Strip, texture, target, noiseTile } from './art-gl.js';
-import { buildAtlas, buildBoss, paintWorld, paintRelief, UV, WORLDS, A } from './art.js';
-import { canvas as makeCanvas } from './art-kit.js';
+import { programs, Batch, Strip, texture, target, noiseTile } from './art-gl.js';
+import { paintJob, UV, WORLDS, A } from './art.js';
 import { Cast } from './art-cast.js';
 import { Fx } from './art-fx.js';
 
@@ -15,19 +14,20 @@ const LEVELS = [                                  // от лёгкого к по
   { dpr: 2.5, fire: 1.4, light: 0.55, steps: 13 },
 ];
 const UNITS = { uNoise: 0, uLight: 1, uOcc: 2, uPrev: 3, uFire: 3, uBg: 4, uRelief: 5, uAtlas: 6 };
-const MARGIN = 14;                                // запас рисунка на тряску
+const MARGIN = 14, IDS = Object.keys(WORLDS);     // запас рисунка на тряску; миры в том порядке, в каком их листают
 
-export function createRenderer(canvas) {
+// sync: рисовать столы сразу, а не в отдельном потоке (нужно стенду для снимков).
+export function createRenderer(canvas, sync = false) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('WebGL2 недоступен');
-  let G = null, lost = false, box = 'kitchen', shown = '', level = 3, auto = true, slowT = 0, frames = 0, fade = 0, dirty = true;
+  let G = null, lost = false, box = 'kitchen', shown = '', level = 3, auto = true, slowT = 0, frames = 0, fade = 0, busy = false, stocked = false;
   let cssW = 1, cssH = 1, dpr = 1, s = 1, ox = 0, oy = 0;
-  const shelf = new Map();                        // готовые столы: id -> { tex, rect, scale }
+  const shelf = new Map(), need = { w: 0, h: 0, scale: 1 };   // готовые столы: id -> { tex, relief, rect, q }; какой размер нужен сейчас
   const wind = new Float32Array(16), push = new Float32Array(16);
 
   // Пачки и всё, чем пользуются cast и fx
   const R = {
-    gl, time: 0, now: 0, calm: false, day: 0, pull: 0, fade: 1, frost: 0, gustX: 0, gustY: 0, view: new Float32Array([0, 0, W, H]),
+    gl, time: 0, now: 0, px: 1, calm: false, day: 0, pull: 0, fade: 1, frost: 0, gustX: 0, gustY: 0, view: new Float32Array([0, 0, W, H]),
     light(x, y, r, i, a, b, c, sh) { if (i <= 0.004) return; const B = G.lights, o = B.next(); if (o < 0) return; const d = B.data; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = i; d[o + 4] = a; d[o + 5] = b; d[o + 6] = c; d[o + 7] = sh; },
     occ(x, y, r, k) { const B = G.occs, o = B.next(); if (o < 0) return; const d = B.data; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = k; },
     splat(x, y, r, i, a, b, c, smoke) { const B = G.splats, o = B.next(); if (o < 0) return; const d = B.data; d[o] = x; d[o + 1] = y; d[o + 2] = r; d[o + 3] = i; d[o + 4] = a; d[o + 5] = b; d[o + 6] = c; d[o + 7] = smoke; },
@@ -50,10 +50,10 @@ export function createRenderer(canvas) {
   function init() {
     const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     const half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
-    const P = {
-      occ: program(gl, S.DISC_V, S.OCC_F), light: program(gl, S.DISC_V, S.LIGHT_F), splat: program(gl, S.DISC_V, S.SPLAT_F), fire: program(gl, S.FULL_V, S.FIRE_F), bg: program(gl, S.FULL_V, S.BG_F),
-      show: program(gl, S.FULL_V, S.SHOW_F), sprite: program(gl, S.SPRITE_V, S.SPRITE_F), flame: program(gl, S.FLAME_V, S.FLAME_F), ribbon: program(gl, S.RIBBON_V, S.RIBBON_F), shape: program(gl, S.SHAPE_V, S.SHAPE_F),
-    };
+    const P = programs(gl, {
+      occ: [S.DISC_V, S.OCC_F], light: [S.DISC_V, S.LIGHT_F], splat: [S.DISC_V, S.SPLAT_F], fire: [S.FULL_V, S.FIRE_F], bg: [S.FULL_V, S.BG_F],
+      show: [S.FULL_V, S.SHOW_F], sprite: [S.SPRITE_V, S.SPRITE_F], flame: [S.FLAME_V, S.FLAME_F], ribbon: [S.RIBBON_V, S.RIBBON_F], shape: [S.SHAPE_V, S.SHAPE_F],
+    });
     for (const k in P) { gl.useProgram(P[k].p); for (const u in P[k].u) if (u in UNITS) gl.uniform1i(P[k].u[u], UNITS[u]); }
     const n = noiseTile();
     G = {
@@ -61,10 +61,9 @@ export function createRenderer(canvas) {
       occs: new Batch(gl, quad, 2, 160), lights: new Batch(gl, quad, 2, 700), splats: new Batch(gl, quad, 2, 900), flames: new Batch(gl, quad, 3, 200),
       low: new Batch(gl, quad, 3, 700), high: new Batch(gl, quad, 3, 2700), sprites: new Batch(gl, quad, 6, 420), glow: new Strip(gl, 14000),
       noise: texture(gl, { w: n.size, h: n.size, data: n.data, wrap: gl.REPEAT, mip: true }),
-      atlas: null, boss: '', occT: null, lightT: null, fire: [], bg: null,
+      atlas: texture(gl, { w: A, h: A }), ready: false, boss: '', occT: null, lightT: null, fire: [], bg: null,
     };
-    const c = buildAtlas(); G.atlas = texture(gl, { src: c, mip: true, premul: true }); c.width = c.height = 0;
-    shelf.clear(); shown = ''; dirty = true; sizes();
+    shelf.clear(); shown = ''; fade = 0; sizes();
   }
 
   function sizes() {                              // холст и вспомогательные буферы под текущий размер и качество
@@ -73,34 +72,45 @@ export function createRenderer(canvas) {
     const w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     s = Math.min(cssW / W, cssH / H); ox = (cssW - W * s) / 2; oy = (cssH - H * s) / 2;
-    R.view[0] = -ox / s; R.view[1] = -oy / s; R.view[2] = cssW / s; R.view[3] = cssH / s;
+    R.view[0] = -ox / s; R.view[1] = -oy / s; R.view[2] = cssW / s; R.view[3] = cssH / s; R.px = 1 / s;
     if (!G) return;
     for (const t of [G.occT, G.lightT, ...G.fire]) if (t) t.free();
     const cap = (k, max) => { const a = R.view[2] * R.view[3] * k * k; return a > max ? k * Math.sqrt(max / a) : k; };
     const lk = cap(q.light, 260000), fk = cap(q.fire, 900000), T = k => [Math.max(8, Math.round(R.view[2] * k)), Math.max(8, Math.round(R.view[3] * k))];
     G.occT = target(gl, ...T(lk), false); G.lightT = target(gl, ...T(lk), G.half); G.fire = [target(gl, ...T(fk), G.half), target(gl, ...T(fk), G.half)];
     if (G.half && !G.fire[0].ok) { G.half = false; return sizes(); }
-    dirty = true;
+    need.w = R.view[2] + 2 * MARGIN; need.h = R.view[3] + 2 * MARGIN; need.scale = Math.min(s * Math.min(2.5, globalThis.devicePixelRatio || 1), Math.sqrt(3.4e6 / (need.w * need.h))); stocked = false;
   }
 
-  // Стол текущего мира: берётся с полки или рисуется заново. Полка держит три последних.
-  function table() {
-    const want = Math.min(s * Math.min(2.5, globalThis.devicePixelRatio || 1), Math.sqrt(3.4e6 / ((R.view[2] + 2 * MARGIN) * (R.view[3] + 2 * MARGIN))));
-    let t = shelf.get(box);
-    if (t && (Math.abs(t.scale / want - 1) > 0.12 || Math.abs(t.rect[2] - R.view[2] - 2 * MARGIN) > 1 || Math.abs(t.rect[3] - R.view[3] - 2 * MARGIN) > 1)) { gl.deleteTexture(t.tex); gl.deleteTexture(t.relief); shelf.delete(box); t = null; }
-    if (!t) {
-      const x = R.view[0] - MARGIN, y = R.view[1] - MARGIN, w = R.view[2] + 2 * MARGIN, h = R.view[3] + 2 * MARGIN, c = paintWorld(box, x, y, w, h, want);
-      t = { tex: texture(gl, { src: c }), relief: texture(gl, { src: paintRelief(box), wrap: gl.REPEAT, mip: true }), rect: new Float32Array([x, y, c.width / want, c.height / want]), scale: want };
-      c.width = c.height = 0;
+  // Столы, атлас и боссов рисует художник (art.js) в отдельном потоке: экран не замирает. Нет потока: рисуем на месте.
+  let painter = null;
+  if (!sync) try {
+    painter = new Worker(new URL('./art.js', import.meta.url), { type: 'module' });
+    painter.onmessage = ({ data }) => { busy = false; if (!lost) take(data.q, data.out); };
+    painter.onerror = e => { e.preventDefault(); painter = null; busy = false; };
+  } catch { painter = null; }
+  function order(q) { if (painter) { busy = true; painter.postMessage(q); } else take(q, paintJob(q)); return true; }
+  const has = id => { const t = shelf.get(id); return !!t && Math.abs(t.q.scale / need.scale - 1) < 0.12 && Math.abs(t.q.w - need.w) < 1 && Math.abs(t.q.h - need.h) < 1; };
+  const scrap = t => { gl.deleteTexture(t.tex); gl.deleteTexture(t.relief); }, drop = id => { const t = shelf.get(id); if (t && t !== G.bg) scrap(t); shelf.delete(id); };
+
+  function take(q, [c, relief]) {                  // готовая картинка от художника
+    if (q.id) {
+      for (const id of shelf.keys()) if (id === q.id || (id !== shown && Math.abs(IDS.indexOf(id) - IDS.indexOf(box)) > 1)) drop(id);   // на полке только этот мир и соседние
+      shelf.set(q.id, { q, tex: texture(gl, { src: c }), relief: texture(gl, { src: relief, wrap: gl.REPEAT, mip: true }), rect: new Float32Array([q.x, q.y, c.width / q.scale, c.height / q.scale]) });
+    } else {
+      gl.bindTexture(gl.TEXTURE_2D, G.atlas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, q.boss ? A / 2 : 0, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); if (q.boss) G.boss = q.boss; else G.ready = true;
     }
-    shelf.delete(box); shelf.set(box, t);
-    if (shelf.size > 3) { const [k, o] = shelf.entries().next().value; gl.deleteTexture(o.tex); gl.deleteTexture(o.relief); shelf.delete(k); }
-    G.bg = t; shown = box; dirty = false;
+    if (c.close) { c.close(); if (relief) relief.close(); } else c.width = c.height = 0;
   }
-
-  function bossCells(kind) {
-    if (G.boss === kind) return; G.boss = kind; const c = buildBoss(kind);
-    gl.bindTexture(gl.TEXTURE_2D, G.atlas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, A / 2, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); c.width = c.height = 0;
+  // Чего не хватает прямо сейчас: атлас, стол, босс, а на заставке ещё и соседние миры, чтобы листались без ожидания.
+  function stock(run, title) {
+    if (!G.ready) return order({});
+    if (!has(box)) return order({ id: box, x: R.view[0] - MARGIN, y: R.view[1] - MARGIN, ...need });
+    const boss = run && run.boss ? run.boss.kind : (WORLDS[box] || WORLDS.kitchen).boss; if (G.boss !== boss) return order({ boss });
+    if (!title || !painter || stocked) return false;
+    const i = IDS.indexOf(box); for (const id of [IDS[i + 1], IDS[i - 1]]) if (id && !has(id)) return order({ id, x: R.view[0] - MARGIN, y: R.view[1] - MARGIN, ...need });
+    return !(stocked = true);
   }
 
   function use(p, sx, sy) { gl.useProgram(p.p); gl.uniform4fv(p.u.uView, R.view); if (p.u.uTime) gl.uniform1f(p.u.uTime, R.time % 3600); if (p.u.uShake) gl.uniform2f(p.u.uShake, sx, sy); if (p.u.uLs) gl.uniform2f(p.u.uLs, 1 / G.lightT.w, 1 / G.lightT.h); return p.u; }
@@ -124,8 +134,8 @@ export function createRenderer(canvas) {
       gl.uniform1f(u.uDt, Math.min(dt, 0.034)); gl.uniform1f(u.uCool, 2.1); gl.uniform1f(u.uPull, R.pull); gl.uniform2f(u.uGust, R.gustX, R.gustY); gl.uniform4fv(u.uWind, wind); gl.uniform4fv(u.uPush, push); full();
       gl.enable(gl.BLEND); use(P.splat, 0, 0); G.splats.draw(); G.fire[0] = b; G.fire[1] = a;
     }
-    into(null); gl.disable(gl.BLEND); bind(1, G.lightT.t); bind(4, G.bg.tex); bind(5, G.bg.relief); bind(6, G.atlas); bind(3, G.fire[0].t); bind(2, null);
-    u = use(P.bg, sx, sy); gl.uniform4fv(u.uBgRect, G.bg.rect); gl.uniform4f(u.uGrade, w.tile, w.bump, w.gain || 0, 0); gl.uniform3fv(u.uNight, w.night); gl.uniform1f(u.uDay, R.day); gl.uniform1f(u.uHaze, w.haze ?? 0.06); full();
+    into(null); gl.disable(gl.BLEND); bind(1, G.lightT.t); bind(6, G.atlas); bind(3, G.fire[0].t); bind(2, null);
+    if (G.bg) { bind(4, G.bg.tex); bind(5, G.bg.relief); u = use(P.bg, sx, sy); gl.uniform4fv(u.uBgRect, G.bg.rect); gl.uniform4f(u.uGrade, w.tile, w.bump, w.gain || 0, 0); gl.uniform3fv(u.uNight, w.night); gl.uniform1f(u.uDay, R.day); gl.uniform1f(u.uHaze, w.haze ?? 0.06); full(); } else gl.clear(gl.COLOR_BUFFER_BIT);   // стол ещё рисуется: в темноте горит один огонёк
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     use(P.shape, sx, sy); G.low.draw();
     use(P.ribbon, sx, sy); G.glow.draw();
@@ -148,7 +158,7 @@ export function createRenderer(canvas) {
   const api = {
     get lost() { return lost; }, get level() { return level; },
     resize() { if (!lost) sizes(); },
-    setBox(id) { if (id !== box) { box = id; dirty = true; } },
+    setBox(id) { if (id !== box) { box = id; stocked = false; } },
     toWorld(x, y) { const r = canvas.getBoundingClientRect(); return [(x - r.left - ox) / s, (y - r.top - oy) / s]; },
     scale: () => s,
     event(e) { if (!lost) R.fx.event(e); },
@@ -158,8 +168,8 @@ export function createRenderer(canvas) {
       const t = performance.now(), real = (t - stamp) / 1000; if (stamp) adapt(real); stamp = t;
       dt = dt > 0 ? Math.min(dt, 0.05) : 0; R.time += dt; R.calm = !!view.calm; R.now = run ? run.t : 0; R.day = 0; R.frost = 0;
       // смена мира прячется в темноту: свет опадает, стол меняется, свет возвращается
-      if (dirty && (!shown || fade <= 0 || shown === box)) table();
-      bossCells(run && run.boss ? run.boss.kind : (WORLDS[shown] || WORLDS.kitchen).boss);
+      while (!busy && stock(run, !run && view.mode === 'title'));
+      if (has(box) && G.bg !== shelf.get(box) && (fade <= 0 || shown === box)) { const old = G.bg, was = shown; G.bg = shelf.get(box); shown = box; if (old && shelf.get(was) !== old) scrap(old); }
       fade = shown === box ? Math.min(1, fade + Math.max(real, 0.016) * 3.2) : Math.max(0, fade - Math.max(real, 0.016) * 7); R.fade = fade * fade;
       G.occs.n = G.lights.n = G.splats.n = G.flames.n = G.low.n = G.high.n = G.sprites.n = G.glow.n = 0;
       R.cast.frame(run, view, dt); R.fx.step(dt);

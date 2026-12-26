@@ -45,7 +45,7 @@ export function drawLabel(ctx, x, y, w, h, o = {}) {
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(base(box, W, H, o.locked), x, y, w, h);
   ctx.translate(x, y); ctx.scale(w / 100, h / 130); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  if (o.paths) snapshot(ctx, o, W, H);
+  if (o.paths) snapshot(ctx, o, W);
   else {
     const f = FRAME[box] || 'a', light = o.locked ? '#efe2bf' : paper, title = (o.title || '').toLocaleUpperCase(), stars = o.stars !== undefined && !o.locked && title;
     ctx.fillStyle = light; text(ctx, title, 50, stars ? 115.4 : 118, stars ? 12.8 : 14, 74);
@@ -69,21 +69,22 @@ function lock(g, x, y) {                           // навесной замо�
 // Поле 360×600 ложится на всю этикетку через «объектив»: середина шире, края уже. Этикетка тонет в ночи, её освещают сами пути.
 const LW = 50, LH = 65;
 let lamp = null, soft = null, mist = null;
-function lens(p, len) {                             // каждая третья точка пути в клетке этикетки: x, y, скорость
-  const n = Math.min(len, p.length >> 1), st = 3, m = Math.floor((n - 1) / st) + 1, q = new Float32Array(m * 3);
+// st: шаг по точкам пути. Плакату каждая третья, маленькой этикетке хватает каждой шестой: снимок проявляется на глазах, и кадр должен успевать.
+function lens(p, len, st) {                         // точки пути в клетке этикетки: x, y, скорость
+  const n = Math.min(len, p.length >> 1), m = Math.floor((n - 1) / st) + 1, q = new Float32Array(m * 3);
   for (let i = 0; i < m; i++) {
     const x = (p[i * st * 2] - 180) / 180, y = (p[i * st * 2 + 1] - 300) / 300, d = Math.hypot(x, y) || 1e-6, k = Math.pow(d, -0.24); q[i * 3] = 50 + x * k * 42; q[i * 3 + 1] = 52 + y * k * 50;
   }
-  for (let k = 0; k < 4; k++) for (let c = 0; c < 2; c++) for (let i = 1, was = q[c]; i < m - 1; i++) { const v = q[i * 3 + c]; q[i * 3 + c] = (was + v * 2 + q[i * 3 + 3 + c]) / 4; was = v; }   // дрожь руки уходит, росчерк остаётся
-  for (let i = 1; i < m; i++) q[i * 3 + 2] = Math.hypot(q[i * 3] - q[i * 3 - 3], q[i * 3 + 1] - q[i * 3 - 2]);
+  for (let k = 0; k < 36 / st / st; k++) for (let c = 0; c < 2; c++) for (let i = 1, was = q[c]; i < m - 1; i++) { const v = q[i * 3 + c]; q[i * 3 + c] = (was + v * 2 + q[i * 3 + 3 + c]) / 4; was = v; }   // дрожь руки уходит, росчерк остаётся
+  for (let i = 1; i < m; i++) q[i * 3 + 2] = Math.hypot(q[i * 3] - q[i * 3 - 3], q[i * 3 + 1] - q[i * 3 - 2]) * 3 / st;
   return q;
 }
 function thread(q) { const p = new Path2D(), m = q.length / 3; p.moveTo(q[0], q[1]); for (let i = 1; i < m - 1; i++) p.quadraticCurveTo(q[i * 3], q[i * 3 + 1], (q[i * 3] + q[i * 3 + 3]) / 2, (q[i * 3 + 1] + q[i * 3 + 4]) / 2); return p; }
-function ribbon(q, half, gain) {                    // лента: где спичка медлила, свет накопился и след толще
+function ribbon(q, half, gain, f) {                 // лента (f: шаг против плаката): где спичка медлила, свет накопился и след толще
   const m = q.length / 3, L = new Float32Array(m * 4), p = new Path2D(); let nx = 0, ny = 1, hw = half * 0.3;
   for (let i = 0; i < m; i++) {
     const a = Math.max(0, i - 1) * 3, b = Math.min(m - 1, i + 1) * 3, dx = q[b] - q[a], dy = q[b + 1] - q[a + 1], d = Math.hypot(dx, dy); if (d > 0.02) { nx = nx * 0.3 - dy / d * 0.7; ny = ny * 0.3 + dx / d * 0.7; }
-    hw += (half * (1 + gain * Math.exp(-q[i * 3 + 2] * 1.6)) * Math.min(1, 0.3 + i / 10, 0.1 + (m - i) / 12) - hw) * 0.3;
+    hw += (half * (1 + gain * Math.exp(-q[i * 3 + 2] * 1.6)) * Math.min(1, 0.3 + i * f / 10, 0.1 + (m - i) * f / 12) - hw) * (1 - 0.7 ** f);
     L[i * 4] = q[i * 3] + nx * hw; L[i * 4 + 1] = q[i * 3 + 1] + ny * hw; L[i * 4 + 2] = q[i * 3] - nx * hw; L[i * 4 + 3] = q[i * 3 + 1] - ny * hw;
   }
   p.moveTo(L[0], L[1]); for (let i = 1; i < m; i++) p.quadraticCurveTo(L[i * 4 - 4], L[i * 4 - 3], (L[i * 4 - 4] + L[i * 4]) / 2, (L[i * 4 - 3] + L[i * 4 + 1]) / 2);
@@ -92,9 +93,10 @@ function ribbon(q, half, gain) {                    // лента: где спи
 }
 const glow = (g, x, y, r, c, a) => { const s = g.createRadialGradient(x, y, 0, x, y, r); s.addColorStop(0, c); s.addColorStop(1, c + '00'); g.globalAlpha = a; g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2); g.globalAlpha = 1; };
 
-function snapshot(g, o) {
+function snapshot(g, o, W) {
+  const st = W > 900 ? 3 : 6;
   if (!lamp) { lamp = canvas(LW, LH).getContext('2d'); soft = canvas(LW * 4, LH * 4).getContext('2d'); mist = canvas(100, 130).getContext('2d'); mist.lineCap = mist.lineJoin = 'round'; }
-  const list = o.paths.filter(p => p.path && Math.min(p.len, p.path.length >> 1) > 6).map(p => { const q = lens(p.path, p.len); return { color: p.color, q, line: thread(q) }; }), k = 1 / Math.sqrt(Math.max(1, list.length / 3));
+  const list = o.paths.filter(p => p.path && Math.min(p.len, p.path.length >> 1) > 6).map(p => { const q = lens(p.path, p.len, st); return { color: p.color, q, line: thread(q) }; }), k = 1 / Math.sqrt(Math.max(1, list.length / 3));
   // Карта света: грубая, поэтому мягкая.
   const l = lamp; l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'source-over'; l.fillStyle = '#282034'; l.fillRect(0, 0, LW, LH); l.setTransform(LW / 100, 0, 0, LH / 130, 0, 0); l.globalCompositeOperation = 'lighter'; l.lineCap = l.lineJoin = 'round';
   glow(l, 50, 52, 44, '#ffb060', 0.20);
@@ -107,7 +109,7 @@ function snapshot(g, o) {
   for (const p of list) { mist.strokeStyle = p.color; mist.globalAlpha = 0.16 * k; mist.lineWidth = 5; mist.stroke(p.line); mist.globalAlpha = 0.55 * k; mist.lineWidth = 1.3; mist.stroke(p.line); }
   mist.globalAlpha = 1; g.globalAlpha = 1; g.drawImage(mist.canvas, 0, 0, 100, 130);
   g.globalCompositeOperation = 'source-over';
-  list.forEach((p, i) => { const u = (i + 1) / list.length, big = 0.72 + 0.4 * u + (u === 1 ? 0.3 : 0); g.strokeStyle = '#140a12'; g.globalAlpha = 0.26; g.lineWidth = 1.3 * big; g.stroke(p.line); g.globalAlpha = 0.6 + 0.4 * u; g.fillStyle = p.color; g.fill(ribbon(p.q, 0.32 * big, 1.1)); g.fillStyle = '#fff8ea'; g.fill(ribbon(p.q, 0.14 * big, 1.2)); g.globalAlpha = 1; });
+  list.forEach((p, i) => { const u = (i + 1) / list.length, big = 0.72 + 0.4 * u + (u === 1 ? 0.3 : 0); g.strokeStyle = '#140a12'; g.globalAlpha = 0.26; g.lineWidth = 1.3 * big; g.stroke(p.line); g.globalAlpha = 0.6 + 0.4 * u; g.fillStyle = p.color; g.fill(ribbon(p.q, 0.32 * big, 1.1, st / 3)); g.fillStyle = '#fff8ea'; g.fill(ribbon(p.q, 0.14 * big, 1.2, st / 3)); g.globalAlpha = 1; });
   g.globalCompositeOperation = 'lighter';
   for (const p of list) { const m = p.q.length - 3, x = p.q[m], y = p.q[m + 1]; glow(g, x, y, 4.6, p.color, 0.75 * k); g.fillStyle = '#fff4dc'; g.fill(star(x, y, 4, 2.6, 0.4)); g.fill(circ(x, y, 0.7)); }   // конец спички: огонёк с лучами
   glow(g, 50, 51, 12, '#ffc87a', 0.8); g.globalCompositeOperation = 'source-over';                              // свеча в середине

@@ -1,5 +1,5 @@
 // Атлас спрайтов 2048×2048 (три краски в каналах R, G, B) и рисунок стола для каждого мира.
-import { canvas, circ, ell, rect, smooth, seg, arc, rng, Press } from './art-kit.js';
+import { canvas, circ, ell, rect, smooth, seg, rng, Press, SOFT } from './art-kit.js';
 import { drawFoe, drawDebt, drawLead, KINDS, FRAMES, SPAN } from './art-foes.js';
 import { paintBoss, BOSS_CELLS, BOSS } from './art-boss.js';
 import { WORLDS } from './art-worlds.js';
@@ -62,7 +62,7 @@ function burner(g) {                               // 256×256: чугунная
 }
 
 export function buildAtlas() {
-  const c = canvas(A, A), g = c.getContext('2d');
+  const c = canvas(A, A), g = c.getContext('2d', SOFT);
   KINDS.forEach((k, i) => { for (let f = 0; f < FRAMES; f++) { const n = i * FRAMES + f; at(g, (n % 16) * CELL, (n >> 4) * CELL, CELL, CELL, CELL / 2 / SPAN, q => drawFoe(q, k, f / FRAMES)); } });
   at(g, 0, 512, 128, 256, 1, candle); at(g, 128, 512, 256, 128, 1, puddle); at(g, 128, 640, 128, 128, 64 / SPAN, drawDebt);
   at(g, 384, 512, 64, 256, 1, stick); at(g, 448, 512, 64, 64, 1, head); at(g, 512, 512, 128, 128, 64 / SPAN, drawLead); at(g, 640, 512, 256, 256, 1, burner);
@@ -70,14 +70,14 @@ export function buildAtlas() {
 }
 // Нижняя половина атласа: части одного босса. Перерисовывается, когда приходит другой.
 export function buildBoss(kind) {
-  const c = canvas(A, A / 2), g = c.getContext('2d');
+  const c = canvas(A, A / 2), g = c.getContext('2d', SOFT);
   for (let i = 0; i < BOSS_CELLS; i++) at(g, (i % 4) * 512, (i >> 2) * 512, 512, 512, 256, q => paintBoss(q, kind, i));
   return c;
 }
 
 // Рисунок стола. rect: видимая часть мира с запасом. Возвращает холст.
 export function paintWorld(id, x0, y0, w, h, scale) {
-  const W = WORLDS[id] || WORLDS.kitchen, c = canvas(w * scale, h * scale), g = c.getContext('2d', { alpha: false });
+  const W = WORLDS[id] || WORLDS.kitchen, c = canvas(w * scale, h * scale), g = c.getContext('2d', { alpha: false, ...SOFT });
   const P = new Press(c.width, c.height, W.inks, { scale, x0, y0, shift: 0.75, seed: 3 });
   W.paint(P, { x0, y0, x1: x0 + w, y1: y0 + h });
   P.print(g, W.paper); P.free();
@@ -85,9 +85,13 @@ export function paintWorld(id, x0, y0, w, h, scale) {
 }
 // Рельеф: серая плитка 256×256, видна только под косым светом.
 export function paintRelief(id) {
-  const c = canvas(256, 256), g = c.getContext('2d', { alpha: false });
+  const c = canvas(256, 256), g = c.getContext('2d', { alpha: false, ...SOFT });
   g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256);
   (WORLDS[id] || WORLDS.kitchen).relief(g, rng(9));
   return c;
 }
 export { WORLDS };
+
+// Заказ художнику: стол мира, части босса или атлас. В отдельном потоке этот же файл рисует и отдаёт готовые картинки.
+export const paintJob = q => (q.boss ? [buildBoss(q.boss)] : q.id ? [paintWorld(q.id, q.x, q.y, q.w, q.h, q.scale), paintRelief(q.id)] : [buildAtlas()]);
+if (!globalThis.document && globalThis.postMessage) globalThis.onmessage = ({ data: q }) => { const out = paintJob(q).map(c => c.transferToImageBitmap()); globalThis.postMessage({ q, out }, out); };

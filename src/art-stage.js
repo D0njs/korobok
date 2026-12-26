@@ -3,7 +3,7 @@ import { CX, CY, W, H } from './sim.js';
 import { BURNER } from './art.js';
 import { poseBoss } from './art-boss.js';
 
-const sin = Math.sin, cos = Math.cos, hyp = Math.hypot, PI = Math.PI, TAU = PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const sin = Math.sin, cos = Math.cos, hyp = (x, y) => Math.sqrt(x * x + y * y), PI = Math.PI, TAU = PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const IRON = { c1: [0.34, 0.33, 0.38], c2: [0.86, 0.80, 0.72], c3: [1, 0.4, 0.15] };
 const LEAFS = [[0.95, 0.50, 0.16], [0.88, 0.30, 0.12], [0.90, 0.74, 0.26], [0.55, 0.66, 0.25]], PARTY = [[1, 0.80, 0.25], [1, 0.32, 0.26], [0.95, 0.92, 0.8], [0.45, 0.62, 1], [1, 0.55, 0.75]];
 
@@ -102,8 +102,8 @@ export class Stage {
     }
   }
   // Маленький знак беды нового слоя, пока выбираешь спичку.
-  omen(s, k) {
-    const R = this.R, y = clamp(s.y ?? 96, 84, 440), x = clamp(s.x ?? (s.dir > 0 ? 22 : W - 22), 20, W - 20), p = k * (0.68 + 0.2 * sin(R.time * 4)), side = s.dir > 0 ? 1 : 0;
+  omen(s, k, low) {
+    const R = this.R, y = clamp(s.y ?? 96, 84, low), x = clamp(s.x ?? (s.dir > 0 ? 22 : W - 22), 20, W - 20), p = k * (0.68 + 0.2 * sin(R.time * 4)), side = s.dir > 0 ? 1 : 0;
     if (s.kind === 'drop') R.shape(1, x, 92, 8, 15, 0, 14, 0, 0, 0.45, 0.8, 1, p); else if (s.kind === 'frost') R.shape(1, x, y, 20, 20, 0, 10, 0.1, x, 0.72, 0.92, 1, p);
     else if (s.kind === 'spot') R.shape(1, x, y, 17, 17, 0, 11, 0, 0, 0.86, 0.95, 1, p); else if (s.kind === 'wave') R.shape(1, side ? 12 : W - 12, y, 22, 40, 0, 9, 0.2, s.dir || 1, 0.42, 0.8, 0.98, p); else if (s.kind === 'draft') R.shape(1, side ? 44 : W - 44, y, 50, 22, 0, 8, 0.45, s.dir || 1, 0.8, 0.93, 1, p);
   }

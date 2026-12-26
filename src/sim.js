@@ -19,12 +19,12 @@
 // БОСС: см. bosses.js (lift, aim, on, ice, lx, ly, threads)
 //
 // СОБЫТИЯ { type, x, y, ... }: spawn kill leak out flash boom steam zap strike loop won lost bossDead comboEnd, а также
-//   flash { live, kills, power 0..1 }, lasso { flame, from, to } петля захлопнулась: её контур это path спички flame от тика from до тика to
+//   flash { live, kills, power 0..1, a, b виды обеих спичек, link ключ связки или '' }, lasso { flame, from, to } петля захлопнулась: её контур это path спички flame от тика from до тика to
 //   ring { r, match } волна маяка, fan { flame } огонь раздут, rebirth { flame } феникс, heal { n } воск вернулся,
 //   burner конфорка зажглась, cheer { combo }, wind { x, y } ветер сменился, ghost и revive двойник,
 //   bossIn { kind }, slam { r }, swoop { x2, y2 }, snap { r }, crack лёд Зимы, thread { i } нитка лопнула, fall кукловод рухнул,
 //   balk { kind } укус сорван, guard этикетка спасла спичку, heat { id } новая ступень бесконечной ночи
-import { MATCHES, matchLevel, kindle, heatAt } from './matches.js';
+import { MATCHES, matchLevel, linkOf, linkWith, kindle, heatAt } from './matches.js';
 import { FOES } from './foes.js';
 import { HAZARDS } from './hazards.js';
 import { BOSSES } from './bosses.js';
@@ -36,6 +36,7 @@ export const SAUCER = 44;                       // блюдце: ближе сп
 export const SPEED = 4.6;                       // предел скорости спички за тик
 export const LEASH = 46;                        // насколько палец может обогнать огонёк
 const FULL = 210;                                // через столько тиков разлуки вспышка пары достигает полной силы
+const FLARE = 105;                               // докуда достаёт огонь укушенной свечи
 const LAG = 26;                                 // насколько тиков холод может задержать тень
 const DECK = 10, MEMORY = 16;                   // видов спичек в партии; спичек в памяти бесконечной ночи
 
@@ -87,14 +88,14 @@ export class Run {
     this.score = 0; this.combo = 0; this.comboT = 0; this.bestCombo = 0;
     this.stats = {
       kills: 0, flashes: 0, leaks: 0, perfect: 0, byFoe: {}, outs: 0,
-      byMatch: {}, leakBy: {}, used: {}, liveFlashes: 0, bright: 0, bestFlash: 0, streak: 0, bestStreak: 0, gold: 0, healed: 0, saves: 0, lassos: 0, rule: 0, far: 0, debts: 0, maxLvl: 0, bosses: 0, bit: 0,
+      byMatch: {}, leakBy: {}, used: {}, liveFlashes: 0, bright: 0, bestFlash: 0, streak: 0, bestStreak: 0, gold: 0, healed: 0, saves: 0, lassos: 0, rule: 0, far: 0, debts: 0, maxLvl: 0, bosses: 0, bit: 0, links: 0,
     };
     this.debt = new Set();              // кто дошёл до свечи в прошлой петле: он придёт снова
     this.events = [];
     // Условия жара. hard: насколько тени крепнут у свечи (вдали почти ничего, у блюдца вчетверо).
     this.hard = 3; this.hazardK = 0; this.grudge = 1; this.vanguard = false; this.damp = 0; this.fury = 1; this.crowd = 1;
     this.heats = new Set();
-    for (const i of opt.heats || HEATS.keys()) if (opt.heats || i <= this.heat) this.addHeat(i);
+    for (const i of opt.heats || HEATS.keys()) if (i && (opt.heats || i <= this.heat)) this.addHeat(i);
     this.layers = [];
     this.layers.push(buildLayer(this, 0));
     this.reset();
@@ -117,19 +118,22 @@ export class Run {
     this.script = this.layers.flat().sort((a, b) => a.t - b.t || a.id - b.id);
     this.cursor = 0;
     this.fid = 0;
-    this.combo = 0; this.comboT = 0;
+    this.combo = 0; this.comboT = 0; this.flareAt = 0;
     for (const f of this.flames) this.rewind(f);
     if (this.rule.start) this.rule.start(this);
   }
 
   // Спичка возвращается в начало пути. Уровень мог вырасти, силу считаем заново.
   rewind(f) {
-    const d = f.def, l = f.lvl = Math.min(5, matchLevel(this.flames, f.type) + this.mods.level), m = this.mods;
-    f.on = true; f.x = f.path[0]; f.y = f.path[1]; f.mem = {}; f.grow = 1; f.fire = 1; f.fan = 0; f.safe = 0; f.home = false; f.ripe = 0;
+    const d = f.def, m = this.mods, l = f.lvl = Math.min(5, matchLevel(this.flames, f.type) + m.level + (linkWith(this.flames, f.type) ? 1 : 0));
+    f.on = true; f.x = f.path[0]; f.y = f.path[1]; f.mem = {}; f.grow = 1; f.fire = 1; f.fan = 0; f.blaze = 0; f.safe = 0; f.home = false; f.ripe = 0;
     f.r = at(d.r, l, 15) * m.r; f.burn = at(d.burn, l, 1) * m.burn;
     f.trail = at(d.trail, l, 26) * m.trail; f.trailBurn = at(d.trailBurn, l, 0.35) * m.burn;
-    f.flash = at(d.flash, l, 1); f.clone = d.clone ? { x: W - f.x, y: H - f.y } : null;
+    f.keen = this.keenOf(f.type); f.flash = at(d.flash, l, 1); f.clone = d.clone ? { x: W - f.x, y: H - f.y } : null;
   }
+
+  // Кто не слабеет у свечи, учит этому и того, с кем в связке.
+  keenOf(id) { let k = 0; for (const g of this.flames) k = Math.max(k, g.type === id ? g.def.keen || 0 : linkOf(id, g.type) ? (g.def.keen || 0) * 0.7 : 0); return k; }
 
   // В партии участвуют не больше DECK видов. Последняя купленная всегда среди них.
   makeDeck() {
@@ -138,10 +142,10 @@ export class Run {
     return bag;
   }
 
-  // Три разные спички. Те, что уже в коробке, выпадают чаще, чтобы получалось собрать связку.
+  // Три разные спички. Те, что уже в коробке, и те, что с ними дружат, выпадают чаще.
   makeOffer() {
     const r = rng(this.seed ^ Math.imul(this.n + 1, 0x9E3779B1));
-    const bag = this.deck.map(id => ({ id, w: defOf(id).weight * (1 + 0.6 * Math.min(3, matchLevel(this.flames, id))) })), out = [];
+    const bag = this.deck.map(id => ({ id, w: defOf(id).weight * (1 + 0.6 * Math.min(3, matchLevel(this.flames, id))) * (linkWith(this.flames, id) ? 1.5 : 1) })), out = [];
     while (out.length < this.mods.choices && bag.length) {
       let k = r() * bag.reduce((s, m) => s + m.w, 0), i = 0;
       while (i < bag.length - 1 && (k -= bag[i].w) > 0) i++;
@@ -223,6 +227,7 @@ export class Run {
     if (f.def.tick) f.def.tick(this, f, t);
     if (f.echo && f.log && f.log.includes(t)) f.def.onMark(this, f);
     if (f.fan > 0) { f.fan--; f.fire *= 1.5; }
+    if (f.blaze > 0) f.blaze--;
     if (f.safe > 0) f.safe--;
     if (t < this.damp && f === this.live) f.fire *= t / this.damp;
     if (t < 240) f.fire *= this.mods.dawn;
@@ -265,7 +270,7 @@ export class Run {
     if (HAZARDS[s.kind]) { this.hazards.push(HAZARDS[s.kind].make(this, s)); return; }
     const def = FOES[s.kind], [x0, y0] = edge(s.a), debt = this.debt.has(s.id);
     // Каждый новый слой крепче прежнего: слабым старым повторам его уже не взять.
-    const hp = def.hp * (1 + this.box.tough * s.layer) * (s.lead ? 2.5 : 1) * (debt ? this.grudge : 1);
+    const hp = def.hp * (1 + this.box.tough * s.layer) * (s.lead ? 2.2 : 1) * (debt ? this.grudge : 1);
     this.addFoe({
       sid: s.id, kind: s.kind, def, a: s.a, x0, y0, p: s.p || 0, age: Math.round((s.p || 0) * (s.beats || def.beats) * BEAT),
       dur: (s.beats || def.beats) * BEAT, hp, max: hp, k: hp / def.hp, r: def.r + (s.lead ? 4 : 0), bite: def.bite + (s.lead ? 1 : 0), side: s.side || 1,
@@ -344,21 +349,24 @@ export class Run {
     this.flash(a, b, (ax + bx) / 2, (ay + by) / 2, c, live);
   }
   flash(a, b, x, y, c, live) {
-    const s = this.stats, k = a.flash * b.flash * Math.min(1.5, Math.sqrt(a.grow * b.grow));      // большие огни вспыхивают шире
-    s.flashes++; if (live) { s.liveFlashes++; if (c > 0.9) s.bright++; }
-    const kills = this.boom(x, y, (38 + 32 * c) * k * this.mods.flashR, (10 + 42 * c) * k * this.mods.flashDmg, b, true);
+    const s = this.stats, A = a.def, B = b.def, link = linkOf(a.type, b.type), k = a.flash * b.flash * Math.min(1.5, Math.sqrt(a.grow * b.grow)) * (link ? 1.25 : 1);      // большие огни вспыхивают шире
+    s.flashes++; if (live) { s.liveFlashes++; if (c > 0.9) s.bright++; if (link) s.links++; }
+    // Вспышка смешивает нрав обеих спичек: onMeet до взрыва, onFlash после. Поэтому важно, с кем из прошлых встретиться.
+    if (A.onMeet) A.onMeet(this, a, x, y); if (B.onMeet) B.onMeet(this, b, x, y);
+    const kills = this.boom(x, y, (38 + 32 * c) * k * this.mods.flashR, (10 + 42 * c) * k * this.mods.flashDmg, b, true, Math.max(a.keen, b.keen));
     s.bestFlash = Math.max(s.bestFlash, kills);
-    this.emit('flash', x, y, { live, kills, power: c });
+    this.emit('flash', x, y, { live, kills, power: c, a: a.type, b: b.type, link });
     if (this.rule.flash) this.rule.flash(this, x, y);
-    for (const f of [a, b]) if (f.def.onFlash) f.def.onFlash(this, f, c);
+    if (link) c *= 1.5;
+    if (A.onFlash) A.onFlash(this, a, c, x, y, b, kills); if (B.onFlash) B.onFlash(this, b, c, x, y, a, kills);
   }
 
   // Взрыв: жжёт теней, пробивает панцирь, испаряет воду, раздувает лужи. Возвращает, сколько теней сгорело.
-  boom(x, y, r, dmg, by, flash = false) {
+  boom(x, y, r, dmg, by, flash = false, keen = 0) {
     this.booms.push({ x, y, r, age: 0, flash, type: by ? by.type : 'plain' });
     if (!flash) this.emit('boom', x, y, { r });
     const was = this.stats.kills;
-    this.near(x, y, r, f => this.hurt(f, dmg * (f.chill > 0 ? 1.5 : 1), by, true));
+    this.near(x, y, r, f => this.hurt(f, dmg * (f.chill > 0 ? 1.5 : 1), by, true, keen));
     for (const h of this.hazards) if (HAZARDS[h.kind].boil && Math.hypot(h.x - x, h.y - y) < r + h.r) { h.dead = true; this.emit('steam', h.x, h.y); }
     for (const p of this.pools) if (p.kind !== 'burner' && Math.hypot(p.x - x, p.y - y) < r + p.r) p.flare = 45;
     const b = this.boss;
@@ -389,7 +397,7 @@ export class Run {
   heal(n) { const k = Math.min(n, this.candleMax - this.candle); if (k > 0) { this.candle += k; this.stats.healed += k; this.emit('heal', CX, CY, { n: k }); } }
 
   // Разовый удар: у свечи тени набирают силу, поэтому жечь их выгодно издалека.
-  hurt(f, dmg, by, pierce = false) { this.burn(f, dmg / (1 + this.hard * f.p * f.p), by, pierce); }
+  hurt(f, dmg, by, pierce = false, keen = 0) { this.burn(f, dmg / (1 + this.hard * f.p * f.p * (1 - keen)), by, pierce); }
   // Урон, в котором сила тени у свечи уже учтена.
   burn(f, dmg, by, pierce) {
     if (f.dead || f.ghost) return;
@@ -444,9 +452,19 @@ export class Run {
         this.stats.leaks++; this.stats.leakBy[f.kind] = (this.stats.leakBy[f.kind] || 0) + 1;
         this.combo = 0; this.comboT = 0;
         this.emit('leak', f.x, f.y, { kind: f.kind, bite: f.bite });
+        this.flare();
       }
     }
     keep(all, alive);
+  }
+
+  // Укушенная свеча полыхает и сжигает мелочь у порога: одна ошибка стоит каплю-другую воска, а не весь слой сразу.
+  flare() {
+    if (this.t < this.flareAt) return;
+    this.flareAt = this.t + 45;
+    this.booms.push({ x: CX, y: CY, r: FLARE, age: 0, flash: false, type: 'candle' });
+    this.emit('boom', CX, CY, { r: FLARE });
+    this.near(CX, CY, FLARE, f => this.burn(f, 45, null, true));
   }
 
   hurtBoss(b, dmg) {

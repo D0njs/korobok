@@ -8,7 +8,7 @@
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { Run, W, H, CX, CY, SAUCER, SPEED, LOOP, rng } from '../src/sim.js';
-import { MATCHES, matchLevel } from '../src/matches.js';
+import { MATCHES, matchLevel, linkWith } from '../src/matches.js';
 import { BOXES } from '../src/boxes.js';
 
 export const ALL = MATCHES.map(m => m.id);
@@ -74,7 +74,7 @@ class Pilot {
   rate(run, f, e) {
     if (e.shut || e.ghost) return 0.0001;
     const [, , dt] = lead(run, f, e), p = Math.min(1, e.p + dt / e.dur), burn = e.def.armor && !f.def.pierce ? 0.05 : f.burn;
-    const kill = e.hp * (1 + run.hard * p * p * (1 - (f.def.keen || 0))) / burn, slack = e.dur * (1 - e.p) - dt - kill * 0.7;
+    const kill = e.hp * (1 + run.hard * p * p * (1 - f.keen)) / burn, slack = e.dur * (1 - e.p) - dt - kill * 0.7;
     return this.need(e) * e.bite * (slack < 0 ? 0.25 : 1 + Math.max(0, 1 - slack / 240)) / (dt + kill + 25);
   }
   best(run, f, not) {
@@ -208,11 +208,10 @@ class Pilot {
 }
 
 // Какую спичку взять. Новичок наугад, середняк любит одинаковые, мастер ещё и связки.
-export const LINKS = [['cold', 'fat'], ['magnet', 'banger'], ['twin', 'plain'], ['sulfur', 'banger'], ['mirror', 'twin'], ['lasso', 'magnet'], ['long', 'cold'], ['needle', 'cold'], ['beacon', 'lantern'], ['bolt', 'cold'], ['stub', 'slow'], ['ember', 'magnet']];
 function pick(run, level, r) {
   let best = run.offer[0], bv = -1;
   for (const id of run.offer) {
-    const same = matchLevel(run.flames, id), linked = LINKS.some(l => l.includes(id) && run.flames.some(f => f.type !== id && l.includes(f.type)));
+    const same = matchLevel(run.flames, id), linked = linkWith(run.flames, id);
     const v = r() * [1, 0.8, 0.4][level] + (level ? Math.min(4, same) * 0.25 : 0) + (level > 1 && linked ? 0.3 : 0);
     if (v > bv) { bv = v; best = id; }
   }
@@ -233,7 +232,7 @@ export function play(bot, opt, { force, tweak } = {}) {
   if (tweak) tweak(run);
   for (let guard = 0; run.phase !== 'won' && run.phase !== 'lost' && guard < LOOP * 60; guard++) {
     if (run.phase === 'choose') strike(run, (force && force[run.n]) || pick(run, lazy ? 0 : pilot.s.pick, r));
-    const a = !run.live || !run.live.on ? [0, 0] : lazy ? lazy(run) : pilot.aim();
+    const a = !run.live || !run.live.on || run.live.type === 'dud' ? [CX, CY] : lazy ? lazy(run) : pilot.aim();
     run.step(a[0], a[1]); run.events.length = 0;
   }
   return run;

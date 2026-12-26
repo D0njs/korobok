@@ -7,7 +7,7 @@ import { TURN } from './art-foes.js';
 import { matchInk, tale } from './art-match.js';
 import { Stage } from './art-stage.js';
 
-const sin = Math.sin, cos = Math.cos, hyp = Math.hypot, PI = Math.PI;
+const sin = Math.sin, cos = Math.cos, hyp = (x, y) => Math.sqrt(x * x + y * y), PI = Math.PI;   // Math.hypot медленный и сорит
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ink = (c1, c2, c3) => ({ c1, c2, c3 });
 export const INKS = {                             // краски теней: тело, кромка, глаза
@@ -27,7 +27,7 @@ export class Cast {
     this.R = R; this.stage = new Stage(R, this);
     this.px = new Float32Array(PREV); this.py = new Float32Array(PREV); this.qx = new Float32Array(PREV); this.qy = new Float32Array(PREV); this.id = new Int32Array(PREV).fill(-1);
     this.vel = new Float32Array(64); this.lastT = -1; this.lastN = -1; this.run = null; this.mode = '';
-    this.wax = 1; this.duck = 0; this.surge = 0; this.dead = 0; this.dawn = 0; this.after = 0; this.open = 0; this.cool = new Float32Array(3);
+    this.wax = 1; this.halo = 168; this.duck = 0; this.surge = 0; this.dead = 0; this.dawn = 0; this.after = 0; this.open = 0; this.cool = new Float32Array(3);
     this.ghost = { kind: '', def: null, a: 0, side: 1, x0: 0, y0: 0, p: 0, x: 0, y: 0, dur: 1, r: 10, age: 0 };
   }
 
@@ -59,7 +59,7 @@ export class Cast {
   // ---------- свеча ----------
   candle(run, mode, dt) {
     const R = this.R, t = R.time, k = run ? clamp(run.candle / run.candleMax, 0, 1) : 0.86;
-    this.wax += (k - this.wax) * Math.min(1, dt * 5);
+    this.wax += (k - this.wax) * Math.min(1, dt * 5); this.halo += ((mode === 'choose' ? 215 : mode === 'title' ? 185 : 168) - this.halo) * Math.min(1, dt * 3);   // пока выбираешь спичку, свеча светит дальше
     if (run && run.phase === 'lost' && mode !== 'rewind') this.dead = Math.min(1, this.dead + dt * 3); else this.dead = 0;   // погасла и в танце за итогом не горит
     const h = 9 + 37 * this.wax, top = CY + 9 - h, live = 1 - this.dead, low = clamp((0.34 - k) / 0.3, 0, 1);   // чем меньше воска, тем тревожнее огонь
     const fl = 1 + 0.07 * sin(t * 11.3) + 0.05 * sin(t * 17.9) + low * 0.16 * sin(t * 23 + sin(t * 7) * 3);
@@ -71,7 +71,7 @@ export class Cast {
     if (I <= 0.02) { if (dt > 0 && R.fx.r() < dt * 26) R.fx.puff(CX, top - 8, 0, -26, 9, 1.6, 0.30); return; }
     const y = top - 8, s = (11 + 2.5 * this.wax) * (0.55 + 0.45 * I) * (1 + this.surge * 0.55), lean = 0.10 * sin(t * 2.3) + 0.06 * sin(t * 5.1) + this.duck * 0.9 * sin(t * 31) + R.gustX * 0.004;
     R.flame(CX + 0.6, y, s, lean, 1.0, 0.70, 0.26, Math.min(1, I + 0.2), 0.37, 1.12, 1.1, 1);
-    R.light(CX, y - 6, (mode === 'title' ? 185 : 168) + 40 * this.surge, 0.80 * I, 1.0, 0.76, 0.46, 0.055);
+    R.light(CX, y - 6, this.halo + 40 * this.surge, 0.80 * I, 1.0, 0.76, 0.46, 0.055);
     R.light(CX, y - 4, 50, 0.32 * I, 1.0, 0.70, 0.36, 0);
     if (dt > 0) { R.splat(CX, y - 7, 5, 4 * dt * I, 1.0, 0.55, 0.16, dt); if (R.fx.r() < dt * 1.6) R.fx.ember(CX, y - 14, 8, 1, 0.7, 0.3, 0.7); }
   }
@@ -167,14 +167,14 @@ export class Cast {
 
   // ---------- выбор спички: в темноте один за другим открываются глаза нового слоя ----------
   eyes(run) {
-    const N = run.layers.length;
+    const V = this.R.view, N = run.layers.length, low = V[1] + V[3] - Math.min(300 * this.R.px, 0.378 * V[3]) - 26 - CY;   // ниже лежит коробок со спичками и подпись
     for (let n = 0; n < N; n++) {
       const L = run.layers[n], last = n === N - 1;
       for (let i = 0; i < L.length; i++) {
         const s = L[i], debt = !last && run.debt.has(s.id); if (!last && !debt) continue;
         const k = clamp((this.open - (debt ? 0.55 : 0.25) - (s.t || 0) / LOOP * 0.8) * 4, 0, 1); if (k <= 0) continue;
-        const d = FOES[s.kind]; if (!d) { if (last) this.stage.omen(s, k); continue; }
-        const c = cos(s.a), q = sin(s.a), m = Math.min(c > 0 ? (W - 20 - CX) / c : c < 0 ? (20 - CX) / c : 1e9, q > 0 ? 152 / q : q < 0 ? -226 / q : 1e9) * (debt ? 0.95 : 1), sway = sin(this.R.time * 1.7 + i * 2.3) * 2;
+        const d = FOES[s.kind]; if (!d) { if (last) this.stage.omen(s, k, low + CY - 6); continue; }
+        const c = cos(s.a), q = sin(s.a), m = Math.min(c > 0 ? (W - 20 - CX) / c : c < 0 ? (20 - CX) / c : 1e9, q > 0 ? low / q : q < 0 ? -200 / q : 1e9) * (debt ? 0.95 : 1), sway = sin(this.R.time * 1.7 + i * 2.3) * 2;
         this.look(s.kind, s.id, d.r + (s.lead ? 4 : 0), last, debt, !!s.lead, CX + c * (m - 4 + sway), CY + q * (m - 4 + sway), -c, -q, k);
       }
     }
@@ -196,22 +196,23 @@ export class Cast {
     this.R.fx.replay(now, dt); this.trails(run, now, 1, true);
     this.surge = Math.max(this.surge, e * e * 0.9);
   }
-  // Пути партии светящимися лентами от начала до тика now, яркость k; heads: в конце ленты бежит огонёк.
+  // Пути партии светящимися лентами от начала до тика now, яркость k; heads: в конце ленты бежит огонёк с хвостом кометы.
   trails(run, now, k, heads) {
-    const R = this.R, F = run.flames, st = F.length > 8 ? 5 : 4;
+    const R = this.R, F = run.flames, st = F.length > 8 ? 5 : 4, many = Math.min(1, 2.5 / Math.sqrt(F.length)); k *= many;   // чем больше путей, тем тоньше каждый, иначе всё сольётся в белое
     for (let i = 0; i < F.length; i++) {
       const f = F[i], P = f.path, m = matchInk(f.type), c = m.rgb, l = m.light, end = Math.min(f.len - 1, Math.round(now));
       let first = 1; const X = P[end * 2], Y = P[end * 2 + 1];
-      for (let j = end; j >= 0; j -= st) {
-        const p = j * 2, q = Math.max(0, j - st) * 2, dx = P[p] - P[q], dy = P[p + 1] - P[q + 1], d = hyp(dx, dy) || 1, near = 1 - clamp((end - j) / 90, 0, 1);
-        const w = 7 + 5 * near, nx = -dy / d * w, ny = dx / d * w, al = k * (0.34 + 0.75 * near * near) * (d < 0.4 ? 0.3 : 1);
+      for (let j = Math.min(f.len - 1, end + (heads ? 80 : 0)); j >= 0; j -= st) {
+        const p = j * 2, q = Math.max(0, j - st) * 2, dx = P[p] - P[q], dy = P[p + 1] - P[q + 1], d = hyp(dx, dy) || 1, past = j > end, near = 1 - clamp(past ? (j - end) / 80 : (end - j) / 90, 0, 1);
+        const w = (past ? 2 : 7) + (past ? 10 : 5) * near, nx = -dy / d * w, ny = dx / d * w, al = k * ((past ? 0 : 0.34) + (past ? 1.09 : 0.75) * near * near) * (d < 0.4 ? 0.3 : 1);
         if (first) { R.glow.cut(); R.glow.vert(P[p] + nx, P[p + 1] + ny, -1, 7, c[0], c[1], c[2], al); R.glow.cut(); first = 0; } else R.glow.vert(P[p] + nx, P[p + 1] + ny, -1, 7, c[0], c[1], c[2], al);
         R.glow.vert(P[p] - nx, P[p + 1] - ny, 1, 7, c[0], c[1], c[2], al);
-        if (j % 32 < st) R.light(P[p], P[p + 1], 66, 0.20 * k, l[0], l[1], l[2], 0);
+        if (j % 32 < st) R.light(P[p], P[p + 1], 66, 0.20 * k * (past ? near : 1), l[0], l[1], l[2], 0);
       }
       if (!heads) continue;
-      R.flame(X, Y + 4, 13, sin(R.time * 9 + i) * 0.4, c[0], c[1], c[2], 1, i * 0.29, 1.1, 1.3, 0); R.light(X, Y, 120, 0.6, l[0], l[1], l[2], 0.03);
-      R.shape(1, X, Y, 26, 26, 0, 0, 0, 0, c[0], c[1], c[2], 0.5); R.splat(X, Y, 8, 0.45, c[0], c[1] * 0.85, c[2] * 0.7, 0);
+      const home = clamp(end / 50, 0.35, 1) * many;                       // у свечи огоньки сливаются с ней
+      R.flame(X, Y + 4, 13 * clamp(end / 40, 0.5, 1), sin(R.time * 9 + i) * 0.4, c[0], c[1], c[2], clamp(end / 24, 0, 1), i * 0.29, 1.1, 1.2, 0); R.light(X, Y, 120, 0.6 * home, l[0], l[1], l[2], 0.03);
+      R.shape(1, X, Y, 26, 26, 0, 0, 0, 0, c[0], c[1], c[2], 0.5 * home);
       if (R.fx.r() < 0.5) R.fx.spark(X, Y, (R.fx.r() - 0.5) * 120, (R.fx.r() - 0.5) * 120, 1.6, 0.4, c[0], c[1], c[2]);
     }
   }
@@ -223,7 +224,7 @@ export class Cast {
       const m = matchInk(TITLE[i]), c = m.rgb, l = m.light, at = t + i * 2.17;
       let first = 1, X = 0, Y = 0;
       for (let k = 0; k < 40; k++) {
-        const q = at - k * 0.021, x = CX + ux * sin(q * (1 + i * 0.13) + i) * (0.78 + 0.22 * cos(q * 0.7)), y = CY + uy * 0.86 * sin(q * (0.73 + i * 0.09) + i * 2.4), dx = X - x, dy = Y - y;
+        const q = at - k * 0.021, g = q * (i === 1 ? -1.1 : 1 + i * 0.07), m = 0.72 + 0.28 * sin(q * 0.71 + i * 1.9), x = CX + ux * m * cos(g), y = CY + uy * 0.86 * m * sin(g), dx = X - x, dy = Y - y;
         if (!k) { X = x; Y = y; continue; }
         const L = hyp(dx, dy) || 1, u = 1 - k / 40, w = 2 + 6 * u, nx = -dy / L * w, ny = dx / L * w;
         if (first) { R.glow.cut(); R.glow.vert(X + nx, Y + ny, -1, 2.4, c[0], c[1], c[2], 0.6 * u); R.glow.cut(); first = 0; } else R.glow.vert(x + nx, y + ny, -1, 2.4, c[0], c[1], c[2], 0.6 * u);
@@ -247,7 +248,7 @@ export class Cast {
     if (run.phase === 'won') {
       this.dawn = Math.min(1, this.dawn + dt * 1.6); this.surge = Math.max(this.surge, 0.8); R.day = this.dawn * 0.55;
       if (dt > 0 && R.fx.r() < dt * 9) R.fx.firework(30 + R.fx.r() * (W - 60), 40 + R.fx.r() * 400);
-      this.trails(run, LOOP - 1, this.dawn * 0.8 * Math.min(1, 2.6 / Math.sqrt(run.flames.length)), false); return;
+      this.trails(run, LOOP - 1, this.dawn * 0.85, false); return;
     }
     const L = run.foes; for (let i = 0; i < L.length; i++) this.foe(L[i], L[i].x, L[i].y, CX - L[i].x, CY - L[i].y, 1, 0, 0);
     this.stage.boss(run, 1, false, dt, 1);

@@ -1,16 +1,17 @@
 // Мелкие помощники WebGL2: программы, пачки экземпляров, буферы кадра, плитка шума.
-export function program(gl, vs, fs) {
-  const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) + '\n' + src.split('\n').slice(0, 12).join('\n'));
-    gl.attachShader(p, s);
+// list: { имя: [вершинный, пиксельный] }. Сначала отдаём видеокарте всё, потом спрашиваем: она собирает программы разом.
+export function programs(gl, list) {
+  const P = {};
+  for (const k in list) {
+    const p = gl.createProgram(), sh = list[k].map((src, i) => { const s = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return s; });
+    gl.linkProgram(p); P[k] = { p, sh, u: {} };
   }
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
-  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
-  for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[name] = gl.getUniformLocation(p, name); }
-  return { p, u };
+  for (const k in P) {
+    const { p, sh, u } = P[k];
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(k + ': ' + sh.map(s => gl.getShaderInfoLog(s) || '').join('') + gl.getProgramInfoLog(p));
+    for (let i = (gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0) - 1; i >= 0; i--) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[name] = gl.getUniformLocation(p, name); }
+  }
+  return P;
 }
 
 // Пачка прямоугольников: данные пишутся в data с места n * stride, рисуются одним вызовом.

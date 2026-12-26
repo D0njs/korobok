@@ -142,7 +142,7 @@ export class Fx {
       const q = Math.exp(-d[o + 11] * dt), type = d[o + 7]; d[o + 2] *= q; d[o + 3] = d[o + 3] * q + d[o + 12] * dt;
       if (type === GLOW || type === ASH) d[o + 2] += sin(R.time * 5 + o) * 26 * dt;
       const x = d[o] += d[o + 2] * dt, y = d[o + 1] += d[o + 3] * dt, u = d[o + 4] / d[o + 5], z = d[o + 6], r = d[o + 8], g = d[o + 9], b = d[o + 10];
-      if (type === SPARK) { const v = Math.hypot(d[o + 2], d[o + 3]); R.shape(1, x, y, z * 1.4 + v * 0.028, z * 0.9, Math.atan2(d[o + 3], d[o + 2]), 1, 0, 0, r + 0.25, g + 0.1, b, 1.6 * Math.min(1, u * 2)); }
+      if (type === SPARK) { const v = Math.sqrt(d[o + 2] * d[o + 2] + d[o + 3] * d[o + 3]); R.shape(1, x, y, z * 1.4 + v * 0.028, z * 0.9, Math.atan2(d[o + 3], d[o + 2]), 1, 0, 0, r + 0.25, g + 0.1, b, 1.6 * Math.min(1, u * 2)); }
       else if (type === GLOW) R.shape(1, x, y, z * 1.9, z * 1.9, 0, 0, 0, 0, r + 0.2, g, b, 1.7 * Math.min(1, u * 1.8) * (0.7 + 0.3 * sin(R.time * 17 + o)));
       else if (type === ASH) R.shape(1, x, y, z * 1.5, z, R.time * 2 + o, 2, o * 0.013, 0, r, g, b, Math.min(1, u * 2));
       else if (type === SMOKE) R.shape(1, x, y, z * (1.7 - 0.9 * u), z * (1.7 - 0.9 * u), o, 3, (o % 97) * 0.031, 0, r * 1.3, g * 1.3, b * 1.3, 0.55 * u);

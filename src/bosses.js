@@ -28,7 +28,7 @@ const spots = n => r => Array.from({ length: n }, (_, i) => { const a = i * TAU 
 export const BOSSES = {
   // Гасильник: поднимается, целится, падает колпаком. На полу его можно жечь. Последним ударом накрывает свечу.
   snuffer: {
-    make: make('snuffer', 1200, spots(6)),
+    make: make('snuffer', 1750, spots(6)),
     tick(run, b, t) {
       const P = mad(run) ? 120 : 150, k = Math.floor((t + P - 90) / P), s = (t + P - 90) % P, last = 90 + P * k >= LAST, [x, y] = last ? [CX, CY] : b.seq[k % 6];
       if (s >= P - 75 && !b.aim) aim(b, x, y, 44, 75, last);
@@ -37,16 +37,16 @@ export const BOSSES = {
         slide(b, x, last ? y - 30 : y - 34, 0.08);
       } else { b.on = b.lift === 0; }
       if (s === 0 && b.aim) {
-        const cover = b.aim.bite;
+        const { x, y, bite } = b.aim;                    // бьёт ровно туда, куда целил
         b.lift = 0; b.on = true; b.x = x; b.y = y;
         run.emit('slam', x, y, { r: 44 }); run.douse(x, y, 44, 'snuffer', true);
-        if (cover) lunge(run, b, 3); else b.aim = null;
+        if (bite) lunge(run, b, 3); else b.aim = null;
       }
     },
   },
   // Царица моли: летает восьмёркой над свечой, сыплет молью и бьёт крыльями. Пролетая над свечой, срывает воск.
   queen: {
-    make: make('queen', 1900),
+    make: make('queen', 2800),
     tick(run, b, t) {
       const a = t / 720 * TAU, over = (t + 180) % 360;        // над свечой на ударах 6 и 18
       b.on = t > 30; b.lift = 0.3;
@@ -60,7 +60,7 @@ export const BOSSES = {
   },
   // Филин: сидит на ветке, моргает и бросается через поле. Каждый второй бросок через свечу. Жечь, пока сидит.
   owl: {
-    make: make('owl', 1200, r => { const s = r() < 0.5 ? 1 : -1; return [[62, 96], [298, 504], [298, 150], [62, 450], [180, 70]].map(([x, y]) => [s > 0 ? x : W - x, y]); }),
+    make: make('owl', 1750, r => { const s = r() < 0.5 ? 1 : -1; return [[62, 96], [298, 504], [298, 150], [62, 450], [180, 70]].map(([x, y]) => [s > 0 ? x : W - x, y]); }),
     tick(run, b, t) {
       const P = 150, k = Math.floor(t / P) % 5, s = t % P, [x, y] = b.seq[k], [x2, y2] = b.seq[(k + 1) % 5], rest = P - 36, prey = k === 0 || k === 2;
       if (s < rest) { b.x = x; b.y = y; b.lift = 0; b.on = t > 20; }
@@ -76,7 +76,7 @@ export const BOSSES = {
   },
   // Удильщик: приманка (lx, ly) тянет огонёк, пасть хлопает на каждый второй такт. Жечь, пока пасть открыта.
   angler: {
-    make: make('angler', 1200),
+    make: make('angler', 1900),
     tick(run, b, t) {
       const bold = t >= LAST - 120, a = t / 720 * TAU * 0.8 + 0.6 + (run.seed % 6), s = t % 180, f = run.live, near = bold ? Math.max(0.55, 1 - (t - LAST + 120) / 180) : 1;
       b.lift = 0; b.x = CX + Math.cos(a) * 126 * near; b.y = CY + Math.sin(a) * 205 * near;
@@ -94,7 +94,7 @@ export const BOSSES = {
   },
   // Кукловод: висит над сценой на трёх нитках. Пережги все три, и он рухнет. Водит софитами, в конце тянет руку к свече.
   puppet: {
-    make: make('puppet', 1100),
+    make: make('puppet', 1900),
     tick(run, b, t) {
       if (t === 0) { b.fall = 0; b.threads = [-1, 0, 1].map(() => ({ x: 0, y0: 0, y1: 0, hp: 26, max: 26 })); }
       const reach = t >= LAST - 90;
@@ -120,7 +120,7 @@ export const BOSSES = {
   },
   // Зима: обходит свечу под ледяной коркой. Вспышка или взрыв рядом раскалывают корку на пять ударов. Морозит круги.
   winter: {
-    make: make('winter', 1250, spots(8)),
+    make: make('winter', 2100, spots(8)),
     tick(run, b, t) {
       const a = -t / 720 * TAU + run.seed % 7, reach = t >= LAST - 90, k = reach ? Math.max(0.45, 1 - (t - LAST + 90) / 110) : 1;
       if (t === 0) b.ice = 0;

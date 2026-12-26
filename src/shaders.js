@@ -232,6 +232,7 @@ void main(){
     float edge=smoothstep(1.,.72,abs(q.y));
     float dash=band(abs(q.y)-.97,.02,.012)*step(.45,fract((x-uTime*30.)/16.));
     A=min(sum,1.)*edge*mix(.55,1.,on)+dash*.7+on*edge*(.10+.16*texture(uNoise,vec2((x-uTime*420.)*.0016,y*.02)).r); add=.45;
+    A*=smoothstep(h.x,h.x-max(10.,60.-h.x*.3),abs(l.x));   // короткая полоса тает к краям
   }
   else if(T==9){ // волна: стена воды с пенными когтями, гребень смотрит по ходу
     float on=1.-a, x=l.x*b, y=l.y, yn=y/h.y, wob=texture(uNoise,vec2(y*.006,uTime*.22)).r-.5;

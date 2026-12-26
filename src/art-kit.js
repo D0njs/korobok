@@ -4,7 +4,9 @@ import { rng } from './sim.js';
 export { rng };
 export const TAU = Math.PI * 2;
 
-export const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+// Те же рисунки готовит и отдельный поток (art.js): там нет document, а рисовать лучше процессором, чтобы не занимать видеокарту.
+export const SOFT = globalThis.document ? {} : { willReadFrequently: true };
+export const canvas = (w, h) => { w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h)); return globalThis.document ? Object.assign(document.createElement('canvas'), { width: w, height: h }) : new OffscreenCanvas(w, h); };
 export const hex = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 
 // ---------- контуры (Path2D) ----------
@@ -52,7 +54,7 @@ let speck = null;
 function specks() {                       // непропечатка: мелкие дырочки в краске
   if (speck) return speck;
   const N = 256, r = rng(77); speck = canvas(N, N);
-  const g = speck.getContext('2d'), im = g.createImageData(N, N), v = new Float32Array(N * N);
+  const g = speck.getContext('2d', SOFT), im = g.createImageData(N, N), v = new Float32Array(N * N);
   for (let i = 0; i < v.length; i++) v[i] = r();
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const at = (i, j) => v[((y + j) & 255) * N + ((x + i) & 255)];
@@ -68,7 +70,7 @@ export class Press {
     Object.assign(this, { w, h, inks, scale, x0, y0 });
     const r = rng(seed); this.g = {}; this.off = {}; this.pat = {};
     for (const i in inks) {
-      const c = canvas(w, h), g = c.getContext('2d');
+      const c = canvas(w, h), g = c.getContext('2d', SOFT);
       g.setTransform(scale, 0, 0, scale, -x0 * scale, -y0 * scale);
       g.fillStyle = g.strokeStyle = inks[i]; g.lineCap = g.lineJoin = 'round';
       this.g[i] = g; this.off[i] = i === 'k' ? [0, 0] : [(r() - 0.5) * 2 * shift * scale, (r() - 0.5) * 2 * shift * scale];
@@ -96,7 +98,7 @@ export class Press {
     return this.each(ids, (g, i) => {
       const key = i + kind + k; let c = this.pat[key];
       if (!c) {
-        c = this.pat[key] = canvas(48, 48); const q = c.getContext('2d'); q.fillStyle = q.strokeStyle = this.inks[i];
+        c = this.pat[key] = canvas(48, 48); const q = c.getContext('2d', SOFT); q.fillStyle = q.strokeStyle = this.inks[i];
         if (kind === 'dot') { const r = 24 * Math.sqrt(k * 2 / Math.PI) * 1.0; for (const [x, y] of [[0, 0], [48, 0], [0, 48], [48, 48], [24, 24]]) { q.beginPath(); q.arc(x, y, r * 0.71, 0, TAU); q.fill(); } }
         else q.fillRect(0, 24 - 24 * k, 48, 48 * k);
       }
