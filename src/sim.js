@@ -123,8 +123,9 @@ export class Run {
         const v = SPEED * (def.speed || 1) * this.mods.speed;
         const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy);
         const k = d > v ? v / d : 1;
-        f.x = Math.max(4, Math.min(W - 4, f.x + dx * k));
-        f.y = Math.max(4, Math.min(H - 4, f.y + dy * k));
+        // Шаг в 1/8 точки: путь хранится без потерь, и повтор совпадает с живой спичкой до бита.
+        f.x = Math.round(Math.max(4, Math.min(W - 4, f.x + dx * k)) * 8) / 8;
+        f.y = Math.round(Math.max(4, Math.min(H - 4, f.y + dy * k)) * 8) / 8;
         f.path[t * 2] = f.x; f.path[t * 2 + 1] = f.y;
       } else {
         f.x = f.path[t * 2]; f.y = f.path[t * 2 + 1];
