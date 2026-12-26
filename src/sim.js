@@ -11,8 +11,9 @@
 //   heats       Set условий жара (HEATS), next рисунок нового слоя { pattern, a, foes } для показа перед петлёй
 //   props       предметы мира: кухня [{ kind: 'burner', x, y, r, on }], on > 0 горит
 //   wind        лес: { x, y } единичный вектор. beam: море, угол луча маяка. cheer: театр, тиков овации, claps 0..5 до неё
+//   fuel        0..1 запас росчерка: тратится на быстрый взмах, возвращается на спокойном ходу и за срубленных теней; tired пока он пуст
 //   warm        метель: тепло живой спички от 1 до 0, на нуле она гаснет
-// СПИЧКА: r, burn, trail, trailBurn сейчас (уровень и этикетка учтены), grow размер, fire жар, fan тики раздува,
+// СПИЧКА: slash 0..1 сила росчерка в этот тик (и у повторов), r, burn, trail, trailBurn сейчас (уровень и этикетка учтены), grow размер, fire жар, fan тики раздува,
 //   lvl, home, ripe 0..1 насколько яркой выйдет вспышка с живой спичкой, clone { x, y } отражение зеркальной, fuse тики до хлопка петарды, charge 0..1 заряд молнии, safe тики неуязвимости
 // ТЕНЬ: chill и slow холод, ox oy сдвиг магнитом, shut маска закрыта, ghost двойник-призрак, guarded прикрыта репьём, lead вожак
 // ЛУЖА: { x, y, r, life, life0, dmg, kind: 'sulfur' | 'ember' | 'burner', flare }
@@ -21,6 +22,7 @@
 // СОБЫТИЯ { type, x, y, ... }: spawn kill leak out flash boom steam zap strike loop won lost bossDead comboEnd, а также
 //   flash { live, kills, power 0..1, a, b виды обеих спичек, link ключ связки или '' }, lasso { flame, from, to } петля захлопнулась: её контур это path спички flame от тика from до тика to
 //   ring { r, match } волна маяка, fan { flame } огонь раздут, rebirth { flame } феникс, heal { n } воск вернулся,
+//   cut { n, live } росчерк кончился и срубил n >= 3 теней; у kill от росчерка есть slash: true и vx, vy (единичное направление удара), hit { vx, vy } удар, который не убил
 //   burner конфорка зажглась, cheer { combo }, wind { x, y } ветер сменился, ghost и revive двойник,
 //   bossIn { kind }, slam { r }, swoop { x2, y2 }, snap { r }, crack лёд Зимы, thread { i } нитка лопнула, fall кукловод рухнул,
 //   balk { kind } укус сорван, guard этикетка спасла спичку, heat { id } новая ступень бесконечной ночи
@@ -33,8 +35,12 @@ import { BOXES, HEATS, RULES, buildLayer } from './boxes.js';
 export const W = 360, H = 600, CX = 180, CY = 300;
 export const TPS = 60, LOOP = 720, BEAT = 30;   // 120 ударов в минуту, 24 удара = 8 тактов вальса
 export const SAUCER = 44;                       // блюдце: ближе спичка сливается со свечой, не жжёт и укрыта от бед
-export const SPEED = 4.6;                       // предел скорости спички за тик
-export const LEASH = 46;                        // насколько палец может обогнать огонёк
+export const SPEED = 5;                         // спокойный шаг спички за тик
+export const RUSH = 17;                         // РОСЧЕРК: быстрый взмах, пока есть запас (fuel). Рубит всё на пути
+export const LEASH = 130;                       // насколько палец может обогнать огонёк
+const REACH = 480;                              // сколько точек пути рубит полный запас
+const BIG = 1.35;                                // тени крупные: лицо видно с вытянутой руки
+const SLASH = 15;                               // урон одного удара росчерком
 const FULL = 210;                                // через столько тиков разлуки вспышка пары достигает полной силы
 const FLARE = 105;                               // докуда достаёт огонь укушенной свечи
 const LAG = 26;                                 // насколько тиков холод может задержать тень
@@ -74,8 +80,8 @@ export class Run {
     this.seed = opt.seed >>> 0;
     this.endless = !!opt.endless;
     this.mods = { wax: 0, flashR: 1, flashDmg: 1, trail: 1, choices: 3, speed: 1, burn: 1, r: 1, guard: 0, level: 0, sparks: 1, dawn: 1, heal: 0, ...opt.mods };
-    this.loops = 12;
-    this.bossAt = 8;                    // босс приходит в девятой петле
+    this.loops = 10;
+    this.bossAt = 6;                    // босс приходит в седьмой петле
     this.pool = opt.pool && opt.pool.length ? opt.pool : MATCHES.map(m => m.id);
     this.deck = this.makeDeck();
     this.candleMax = Math.max(1, 10 + this.mods.wax);
@@ -88,7 +94,7 @@ export class Run {
     this.score = 0; this.combo = 0; this.comboT = 0; this.bestCombo = 0;
     this.stats = {
       kills: 0, flashes: 0, leaks: 0, perfect: 0, byFoe: {}, outs: 0,
-      byMatch: {}, leakBy: {}, used: {}, liveFlashes: 0, bright: 0, bestFlash: 0, streak: 0, bestStreak: 0, gold: 0, healed: 0, saves: 0, lassos: 0, rule: 0, far: 0, debts: 0, maxLvl: 0, bosses: 0, bit: 0, links: 0,
+      byMatch: {}, leakBy: {}, used: {}, liveFlashes: 0, bright: 0, bestFlash: 0, streak: 0, bestStreak: 0, gold: 0, healed: 0, saves: 0, lassos: 0, rule: 0, far: 0, debts: 0, maxLvl: 0, bosses: 0, bit: 0, links: 0, cuts: 0, bestCut: 0, slashed: 0,
     };
     this.debt = new Set();              // кто дошёл до свечи в прошлой петле: он придёт снова
     this.events = [];
@@ -119,6 +125,7 @@ export class Run {
     this.cursor = 0;
     this.fid = 0;
     this.combo = 0; this.comboT = 0; this.flareAt = 0;
+    this.fuel = 1; this.tired = false;
     for (const f of this.flames) this.rewind(f);
     if (this.rule.start) this.rule.start(this);
   }
@@ -126,8 +133,8 @@ export class Run {
   // Спичка возвращается в начало пути. Уровень мог вырасти, силу считаем заново.
   rewind(f) {
     const d = f.def, m = this.mods, l = f.lvl = Math.min(5, matchLevel(this.flames, f.type) + m.level + (linkWith(this.flames, f.type) ? 1 : 0));
-    f.on = true; f.x = f.path[0]; f.y = f.path[1]; f.mem = {}; f.grow = 1; f.fire = 1; f.fan = 0; f.blaze = 0; f.safe = 0; f.home = false; f.ripe = 0;
-    f.r = at(d.r, l, 15) * m.r; f.burn = at(d.burn, l, 1) * m.burn;
+    f.on = true; f.x = f.path[0]; f.y = f.path[1]; f.mem = {}; f.grow = 1; f.fire = 1; f.fan = 0; f.blaze = 0; f.safe = 0; f.home = false; f.ripe = 0; f.slash = 0; f.sx = 0; f.sy = 0; f.cutN = 0; f.stroke = (f.stroke | 0) + 1;
+    f.r = at(d.r, l, 15) * 1.25 * m.r; f.burn = at(d.burn, l, 1) * m.burn;
     f.trail = at(d.trail, l, 26) * m.trail; f.trailBurn = at(d.trailBurn, l, 0.35) * m.burn;
     f.keen = this.keenOf(f.type); f.flash = at(d.flash, l, 1); f.clone = d.clone ? { x: W - f.x, y: H - f.y } : null;
   }
@@ -186,7 +193,7 @@ export class Run {
     const t = this.t;
     while (this.cursor < this.script.length && this.script[this.cursor].t <= t) this.spawn(this.script[this.cursor++]);
     if (this.rule.tick) this.rule.tick(this, t);
-    for (const f of this.flames) if (f.on) this.moveFlame(f, tx, ty, t);
+    for (const f of this.flames) if (f.on) { this.moveFlame(f, tx, ty, t); this.slice(f, t); }
     this.meet();
     keep(this.booms, aging);
     keep(this.pools, burning);
@@ -213,13 +220,17 @@ export class Run {
     const P = f.path, i = t * 2;
     if (f === this.live) {
       const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy);
-      let v = SPEED * (f.def.speed || 1) * this.mods.speed;
+      const walk = SPEED * (f.def.speed || 1) * this.mods.speed, rush = !this.tired && t > 0;
+      let v = rush ? RUSH * (0.7 + 0.3 * (f.def.speed || 1)) : walk;
       if (this.wind && d > 0) v *= 1 + 0.3 * (dx * this.wind.x + dy * this.wind.y) / d;
       const k = d > v ? v / d : 1;
       // Шаг в 1/8 точки: путь хранится без потерь, и повтор совпадает с живой спичкой до бита.
       f.x = Math.round(Math.max(4, Math.min(W - 4, f.x + dx * k)) * 8) / 8;
       f.y = Math.round(Math.max(4, Math.min(H - 4, f.y + dy * k)) * 8) / 8;
       P[i] = f.x; P[i + 1] = f.y;
+      const extra = (t ? Math.hypot(f.x - P[i - 2], f.y - P[i - 1]) : 0) - walk * 1.15;
+      if (extra > 0) { this.fuel -= extra / REACH; if (this.fuel <= 0) { this.fuel = 0; this.tired = true; } }
+      else { this.fuel = Math.min(1, this.fuel + 1 / 80); if (this.fuel > 0.3) this.tired = false; }
     } else { f.x = P[i]; f.y = P[i + 1]; }
     if (f.clone) { f.clone.x = W - f.x; f.clone.y = H - f.y; }
     f.home = (f.x - CX) ** 2 + (f.y - CY) ** 2 < SAUCER * SAUCER;
@@ -232,6 +243,39 @@ export class Run {
     if (t < this.damp && f === this.live) f.fire *= t / this.damp;
     if (t < 240) f.fire *= this.mods.dawn;
     if (t >= f.len - 1) this.putOut(f, 'burnt');
+  }
+  // Росчерк: быстрый путь рубит каждую тень на отрезке один раз за взмах. Крутой поворот начинает новый взмах.
+  slice(f, t) {
+    if (!f.on || !t) return;
+    const P = f.path, x0 = P[t * 2 - 2], y0 = P[t * 2 - 1], dx = f.x - x0, dy = f.y - y0, d = Math.hypot(dx, dy);
+    f.slash = Math.max(0, Math.min(1, (d - 6.2) / 5));
+    if (!f.slash) { if (f.cutN) this.endCut(f); return; }
+    const vx = dx / d, vy = dy / d;
+    if (vx * f.sx + vy * f.sy < 0.2) { if (f.cutN) this.endCut(f); f.stroke++; }
+    f.sx = vx; f.sy = vy;
+    if (f.home) return;
+    const hit = (cx, cy, ux, uy) => {
+      const R = f.r * f.grow * 0.9;
+      for (const e of this.foes) {
+        if (e.dead || e.ghost || (e.cutBy === f.id && e.cutAt === f.stroke)) continue;
+        const k = Math.max(0, Math.min(d, (e.x - cx) * ux + (e.y - cy) * uy)), px = cx + ux * k - e.x, py = cy + uy * k - e.y;
+        if (px * px + py * py > (R + e.r) * (R + e.r)) continue;
+        e.cutBy = f.id; e.cutAt = f.stroke; e.vx = ux; e.vy = uy; e.slashed = this.t;
+        this.hurt(e, SLASH * f.burn * f.fire * (0.6 + 0.4 * f.slash), f, !!f.def.pierce, f.keen);
+        if (e.dead) f.cutN++; else this.emit('hit', e.x, e.y, { vx: ux, vy: uy, kind: e.kind, live: f === this.live });
+      }
+      const b = this.boss;
+      if (b && !b.dead && b.on && !(b.cutBy === f.id && b.cutAt === f.stroke) && Math.hypot(f.x - b.x, f.y - b.y) < R + b.r) { b.cutBy = f.id; b.cutAt = f.stroke; this.hurtBoss(b, SLASH * 2 * f.burn * f.fire); this.emit('hit', f.x, f.y, { vx: ux, vy: uy, kind: b.kind, live: f === this.live }); }
+    };
+    hit(x0, y0, vx, vy);
+    if (f.clone) hit(W - x0, H - y0, -vx, -vy);
+  }
+  endCut(f) {
+    const n = f.cutN, live = f === this.live; f.cutN = 0;
+    if (n < 3) return;
+    if (live) { this.stats.cuts++; this.stats.bestCut = Math.max(this.stats.bestCut, n); }
+    this.score += n * n * 4;
+    this.emit('cut', f.x, f.y, { n, live });
   }
   // Запомнить миг, чтобы повтор сделал то же самое.
   mark(f) { (f.log ||= []).push(this.t); }
@@ -273,7 +317,7 @@ export class Run {
     const hp = def.hp * (1 + this.box.tough * s.layer) * (s.lead ? 2.2 : 1) * (debt ? this.grudge : 1);
     this.addFoe({
       sid: s.id, kind: s.kind, def, a: s.a, x0, y0, p: s.p || 0, age: Math.round((s.p || 0) * (s.beats || def.beats) * BEAT),
-      dur: (s.beats || def.beats) * BEAT, hp, max: hp, k: hp / def.hp, r: def.r + (s.lead ? 4 : 0), bite: def.bite + (s.lead ? 1 : 0), side: s.side || 1,
+      dur: (s.beats || def.beats) * BEAT, hp, max: hp, k: hp / def.hp, r: def.r * BIG + (s.lead ? 5 : 0), bite: def.bite + (s.lead ? 1 : 0), side: s.side || 1,
       fresh: s.layer === this.n, debt, lead: !!s.lead, pair: s.pair || 0,
     });
   }
@@ -287,7 +331,7 @@ export class Run {
   // Крошка клубка: выходит из середины чужого пути.
   child(from, kind, a, p) {
     const def = FOES[kind], [x0, y0] = edge(a), dur = def.beats * BEAT;
-    this.addFoe({ sid: from.sid, kind, def, a, x0, y0, p, age: Math.round(p * dur), dur, hp: def.hp * (from.k || 1), max: def.hp * (from.k || 1), r: def.r, bite: def.bite, side: from.side, k: from.k || 1, fresh: from.fresh, debt: from.debt, lead: false, pair: 0 });
+    this.addFoe({ sid: from.sid, kind, def, a, x0, y0, p, age: Math.round(p * dur), dur, hp: def.hp * (from.k || 1), max: def.hp * (from.k || 1), r: def.r * BIG, bite: def.bite, side: from.side, k: from.k || 1, fresh: from.fresh, debt: from.debt, lead: false, pair: 0 });
   }
   // Потомок босса выходит там, где босс сейчас.
   brood(b, kind, side) {
@@ -341,10 +385,10 @@ export class Run {
     const dx = ax - bx, dy = ay - by, d = dx * dx + dy * dy;
     if (!M[q]) { if (d > 3364) M[q] = now; return; }
     const live = b === this.live;
-    if (!live && d >= 400) return;
+    if (!live && d >= 676) return;
     const c = Math.min(1, (now - M[q]) / Math.min(a.def.full || FULL, b.def.full || FULL));
     if (live && q < SIDE * SIDE) a.ripe = c;
-    if (d >= 400 || c < 0.12 || a.home || b.home) return;
+    if (d >= 676 || c < 0.35 || a.home || b.home) return;
     M[q] = 0; if (live) a.ripe = 0;
     this.flash(a, b, (ax + bx) / 2, (ay + by) / 2, c, live);
   }
@@ -422,7 +466,10 @@ export class Run {
     if (f.debt) s.debts++;
     if (away > 170) s.far++;
     if (by) { by.kills++; s.byMatch[by.type] = (s.byMatch[by.type] || 0) + 1; if (by.def.onKill) by.def.onKill(this, by, f); }
-    this.emit('kill', f.x, f.y, { kind: f.kind, combo: this.combo, pts, live: by === this.live, debt: f.debt });
+    const slash = f.slashed === this.t;
+    if (by && by === this.live) { this.fuel = Math.min(1, this.fuel + (slash ? 0.1 : 0.05)); if (this.fuel > 0.3) this.tired = false; }
+    if (slash) s.slashed++;
+    this.emit('kill', f.x, f.y, { kind: f.kind, combo: this.combo, pts, live: by === this.live, debt: f.debt, slash, vx: slash ? f.vx : 0, vy: slash ? f.vy : 0 });
     if (f.def.onDeath) f.def.onDeath(this, f);
     if (this.rule.kill) this.rule.kill(this, f, by);
   }

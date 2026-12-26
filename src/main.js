@@ -11,7 +11,7 @@ import { LABELS } from './matches.js';
 import { h, icon, toast } from './dom.js';
 import { t, name, setLang } from './i18n.js';
 
-const TICK = 1000 / 60, REWIND = 850;
+const TICK = 1000 / 60, REWIND = 700;
 const save = load();
 setLang(save.settings.lang);
 const stage = document.getElementById('stage'), hudRoot = document.getElementById('hud');
@@ -55,10 +55,14 @@ function start(o) {
   offer();
 }
 
-function offer() {
+// Коробок открывается сразу, ещё пока огни бегут назад: кто решил быстро, не ждёт ни мгновения.
+function offer(back = false) {
   setMode('choose');
+  if (back) { view.mode = 'rewind'; view.rewind = 0; audio.mode('rewind'); }
   hud.choose(run); hud.dots(); hud.update();
-  hud.banner(t('loopN', { n: run.n + 1 }), run.endless ? '' : t('ofN', { n: run.loops }));
+  const loop = t('loopN', { n: run.n + 1 }), of = run.endless ? '' : t('ofN', { n: run.loops }), n = run.debt.size;
+  if (back) hud.banner(n ? t('leaked', { n }) : t('clean'), loop + ' ' + of, n ? 'bad' : 'good');
+  else hud.banner(loop, of);
   if (run.n === run.bossAt && !run.endless) hint('boss');
   else if (run.n > 0 && run.debt.size) hint('debt');
 }
@@ -70,7 +74,7 @@ function strike(id, e) {
   if (e) try { document.documentElement.setPointerCapture(e.pointerId); } catch { /* палец уже поднят */ }
   setMode('burn'); hud.struck(); buzz(18);
   flush();
-  if (run.n === 0) hint('move'); else if (run.n === 1) hint('echo'); else if (run.n >= 2 && !run.stats.flashes) hint('flash');
+  if (run.n === 0) hint(save.seen.slash === 2 ? 'move' : 'slash'); else if (run.n === 1) hint('echo'); else if (run.n >= 2 && !run.stats.flashes) hint('flash');
 }
 
 // Подсказка показывается не больше двух раз за всё время.
@@ -85,7 +89,8 @@ function flush() {
   for (const e of run.events) {
     renderer.event(e); audio.event(e);
     switch (e.type) {
-      case 'kill': hud.combo(e.combo); break;
+      case 'kill': hud.combo(e.combo); if (e.live && e.slash) { buzz(8); if (!view.calm) slow = Math.min(75, Math.max(slow, 0) + 26); } break;
+      case 'cut': if (e.live) { buzz(22); save.seen.slash = 2; if (!view.calm) slow = 110; } break;
       case 'flash': if (e.live) { buzz(12); if (!view.calm) slow = Math.max(slow, 80); save.seen.flash = 2; } break;
       case 'leak': buzz([20, 30, 20]); break;
       case 'out': if (e.live && e.why !== 'burnt') { buzz(60); hint('out'); } break;
@@ -108,9 +113,7 @@ function tick() {
   flush(); hud.update();
   if (run.phase === 'won' || run.phase === 'lost') { setMode('end'); hud.noHint(); return; }
   if (run.n !== was) {
-    const n = run.debt.size;
-    hud.banner(n ? t('leaked', { n }) : t('clean'), '', n ? 'bad' : 'good');
-    setMode('rewind'); ctrl = null;
+    ctrl = null; offer(true);
   }
 }
 let hazardShown = false;
@@ -120,16 +123,16 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(50, now - last || 16); last = now;
   let k = 1;
-  if (slow > 0) { slow -= dt; k = 0.3; }
+  if (slow > 0) { slow -= dt; k = 0.22; }
   if (run && !paused) {
     clock += dt;
     if (mode === 'burn') {
       acc += dt * k * (run.phase === 'after' ? 3 : 1);
       while (acc >= TICK && mode === 'burn') { acc -= TICK; tick(); }
       view.alpha = acc / TICK;
-    } else if (mode === 'rewind') {
+    } else if (mode === 'choose' && view.mode === 'rewind') {
       view.rewind = Math.min(1, clock / REWIND);
-      if (clock >= REWIND) offer();
+      if (clock >= REWIND) { view.mode = 'choose'; audio.mode('choose'); }
     } else if (mode === 'end') {
       k = 0.35;
       if (clock > 2100 && !run.told) {

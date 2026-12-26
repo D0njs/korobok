@@ -1,17 +1,23 @@
 // Мелкие помощники WebGL2: программы, пачки экземпляров, буферы кадра, плитка шума.
-// list: { имя: [вершинный, пиксельный] }. Сначала отдаём видеокарте всё, потом спрашиваем: она собирает программы разом.
+// list: { имя: [вершинный, пиксельный] }. Отдаём видеокарте всё сразу: она собирает программы разом, а экран не ждёт.
 export function programs(gl, list) {
-  const P = {};
+  const P = {}; gl.getExtension('KHR_parallel_shader_compile');   // включить до сборки: иначе вопрос о готовности сам её ждёт
   for (const k in list) {
     const p = gl.createProgram(), sh = list[k].map((src, i) => { const s = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return s; });
     gl.linkProgram(p); P[k] = { p, sh, u: {} };
   }
+  return P;
+}
+// Собрались ли программы. wait: дождаться, даже если экран замрёт.
+export function linked(gl, P, wait) {
+  const ext = !wait && gl.getExtension('KHR_parallel_shader_compile');
+  if (ext) for (const k in P) if (!gl.getProgramParameter(P[k].p, ext.COMPLETION_STATUS_KHR)) return false;
   for (const k in P) {
     const { p, sh, u } = P[k];
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(k + ': ' + sh.map(s => gl.getShaderInfoLog(s) || '').join('') + gl.getProgramInfoLog(p));
     for (let i = (gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0) - 1; i >= 0; i--) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[name] = gl.getUniformLocation(p, name); }
   }
-  return P;
+  return true;
 }
 
 // Пачка прямоугольников: данные пишутся в data с места n * stride, рисуются одним вызовом.

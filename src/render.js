@@ -2,7 +2,7 @@
 import { W, H } from './sim.js';
 import { FOES } from './foes.js';
 import * as S from './shaders.js';
-import { programs, Batch, Strip, texture, target, noiseTile } from './art-gl.js';
+import { programs, linked, Batch, Strip, texture, target, noiseTile } from './art-gl.js';
 import { paintJob, UV, WORLDS, A } from './art.js';
 import { Cast } from './art-cast.js';
 import { Fx } from './art-fx.js';
@@ -54,10 +54,9 @@ export function createRenderer(canvas, sync = false) {
       occ: [S.DISC_V, S.OCC_F], light: [S.DISC_V, S.LIGHT_F], splat: [S.DISC_V, S.SPLAT_F], fire: [S.FULL_V, S.FIRE_F], bg: [S.FULL_V, S.BG_F],
       show: [S.FULL_V, S.SHOW_F], sprite: [S.SPRITE_V, S.SPRITE_F], flame: [S.FLAME_V, S.FLAME_F], ribbon: [S.RIBBON_V, S.RIBBON_F], shape: [S.SHAPE_V, S.SHAPE_F],
     });
-    for (const k in P) { gl.useProgram(P[k].p); for (const u in P[k].u) if (u in UNITS) gl.uniform1i(P[k].u[u], UNITS[u]); }
     const n = noiseTile();
     G = {
-      quad, half, P, empty: gl.createVertexArray(),
+      quad, half, P, on: false, empty: gl.createVertexArray(),
       occs: new Batch(gl, quad, 2, 160), lights: new Batch(gl, quad, 2, 700), splats: new Batch(gl, quad, 2, 900), flames: new Batch(gl, quad, 3, 200),
       low: new Batch(gl, quad, 3, 700), high: new Batch(gl, quad, 3, 2700), sprites: new Batch(gl, quad, 6, 420), glow: new Strip(gl, 14000),
       noise: texture(gl, { w: n.size, h: n.size, data: n.data, wrap: gl.REPEAT, mip: true }),
@@ -83,10 +82,10 @@ export function createRenderer(canvas, sync = false) {
   }
 
   // Столы, атлас и боссов рисует художник (art.js) в отдельном потоке: экран не замирает. Нет потока: рисуем на месте.
-  let painter = null;
+  let painter = null, gift = null;                // gift: готовый рисунок ждёт начала кадра
   if (!sync) try {
     painter = new Worker(new URL('./art.js', import.meta.url), { type: 'module' });
-    painter.onmessage = ({ data }) => { busy = false; if (!lost) take(data.q, data.out); };
+    painter.onmessage = e => { gift = e.data; };
     painter.onerror = e => { e.preventDefault(); painter = null; busy = false; };
   } catch { painter = null; }
   function order(q) { if (painter) { busy = true; painter.postMessage(q); } else take(q, paintJob(q)); return true; }
@@ -167,8 +166,14 @@ export function createRenderer(canvas, sync = false) {
       if (lost) return;
       const t = performance.now(), real = (t - stamp) / 1000; if (stamp) adapt(real); stamp = t;
       dt = dt > 0 ? Math.min(dt, 0.05) : 0; R.time += dt; R.calm = !!view.calm; R.now = run ? run.t : 0; R.day = 0; R.frost = 0;
-      // смена мира прячется в темноту: свет опадает, стол меняется, свет возвращается
+      if (gift && G.on) { take(gift.q, gift.out); gift = null; busy = false; }
       while (!busy && stock(run, !run && view.mode === 'title'));
+      if (!G.on) {                                 // видеокарта ещё собирает программы: пока темно
+        if (!linked(gl, G.P, sync)) return;
+        for (const k in G.P) { const { p, u } = G.P[k]; gl.useProgram(p); for (const i in u) if (i in UNITS) gl.uniform1i(u[i], UNITS[i]); }
+        G.on = true;
+      }
+      // смена мира прячется в темноту: свет опадает, стол меняется, свет возвращается
       if (has(box) && G.bg !== shelf.get(box) && (fade <= 0 || shown === box)) { const old = G.bg, was = shown; G.bg = shelf.get(box); shown = box; if (old && shelf.get(was) !== old) scrap(old); }
       fade = shown === box ? Math.min(1, fade + Math.max(real, 0.016) * 3.2) : Math.max(0, fade - Math.max(real, 0.016) * 7); R.fade = fade * fade;
       G.occs.n = G.lights.n = G.splats.n = G.flames.n = G.low.n = G.high.n = G.sprites.n = G.glow.n = 0;

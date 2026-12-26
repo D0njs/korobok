@@ -6,7 +6,7 @@ const { page, touch, shot } = g;
 await page.evaluate(async box => {
   const { pilot: bot } = await import('/tests/pilot.js'), k = window.korobok; k.app.start({ box, heat: 0, seed: 5 });
   const r = k.run; r.candleMax = r.candle = 60;
-  while (r.n < 9 && r.phase === 'choose') { r.strike(r.offer[r.n % 3]); if (r.boss) r.boss.hp = 9e9; while (r.phase === 'burn' || r.phase === 'after') { r.step(...(r.live && r.live.on ? bot(r) : [0, 0])); r.events.length = 0; } }
+  while (r.n < r.bossAt + 1 && r.phase === 'choose') { r.strike(r.offer[r.n % 3]); if (r.boss) r.boss.hp = 9e9; while (r.phase === 'burn' || r.phase === 'after') { r.step(...(r.live && r.live.on ? bot(r) : [0, 0])); r.events.length = 0; } }
   r.candle = 7; const step = r.step.bind(r); r.step = () => { if (r.boss && r.t > 240) r.boss.hp = Math.min(r.boss.hp, 2); return step(...(r.live && r.live.on ? bot(r) : [0, 0])); };
   k.offer();
 }, box);

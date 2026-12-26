@@ -44,8 +44,12 @@ export function kindle(run, t) {
     if (!f.on) continue;
     const R = f.r * f.grow, P = f.path, i0 = n, far = Math.min(f.trail, t);
     let x0 = f.x - R, x1 = f.x + R, y0 = f.y - R, y1 = f.y + R;
+    let ux = f.x, uy = f.y;
     for (let j = 5; j <= far; j += 5) {
-      const x = P[(t - j) * 2], y = P[(t - j) * 2 + 1];
+      const x = P[(t - j) * 2], y = P[(t - j) * 2 + 1], gap = Math.max(Math.abs(x - ux), Math.abs(y - uy));
+      // След росчерка сплошной: между далёкими точками ставим промежуточные.
+      for (let q = 22; q < gap; q += 22) { const mx = ux + (x - ux) * q / gap, my = uy + (y - uy) * q / gap; if ((mx - CX) ** 2 + (my - CY) ** 2 > SAUCER * SAUCER) { PTS[n++] = mx; PTS[n++] = my; } }
+      ux = x; uy = y;
       if ((x - CX) * (x - CX) + (y - CY) * (y - CY) < SAUCER * SAUCER) continue;
       PTS[n++] = x; PTS[n++] = y;
       if (x - 6 < x0) x0 = x - 6; if (x + 6 > x1) x1 = x + 6; if (y - 6 < y0) y0 = y - 6; if (y + 6 > y1) y1 = y + 6;
