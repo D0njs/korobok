@@ -59,7 +59,7 @@ function start(o) {
 function offer(back = false) {
   setMode('choose');
   if (back) { view.mode = 'rewind'; view.rewind = 0; audio.mode('rewind'); }
-  hud.choose(run); hud.dots(); hud.update();
+  hud.choose(run, save.totals.runs < 2 && run.n < 2); hud.dots(); hud.update();
   const loop = t('loopN', { n: run.n + 1 }), of = run.endless ? '' : t('ofN', { n: run.loops }), n = run.debt.size;
   if (back) hud.banner(n ? t('leaked', { n }) : t('clean'), loop + ' ' + of, n ? 'bad' : 'good');
   else hud.banner(loop, of);

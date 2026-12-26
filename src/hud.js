@@ -57,32 +57,21 @@ export function createHud(root, { onPause, onStrike }) {
       void banner.offsetWidth; banner.classList.add('on');
     },
 
-    // Коробок с тремя спичками. Чиркаешь движением от спички, касание только читает.
-    choose(r) {
+    // Коробок с тремя спичками: всё о каждой написано на ней самой. Чиркаешь движением от спички.
+    choose(r, teach) {
       run = r; picked = null; drag = null;
-      const text = h('div.about'), cards = h('div.cards');
-      const read = id => {
-        picked = id;
-        for (const c of cards.children) c.classList.toggle('on', c.dataset.id === id);
-        const lvl = matchLevel(run.flames, id) + 1;
-        text.replaceChildren(
-          h('b', { text: name('matches', id), style: { color: defOf(id).color } }),
-          lvl > 1 ? h('em', { text: t('level', { n: lvl }) }) : '',
-          h('p', { text: name('matches', id, 1) }),
-          lvl > 1 || run.n > 1 ? h('small', { text: name('matches', id, 2) }) : '');
-      };
+      const cards = h('div.cards'), read = id => { picked = id; for (const c of cards.children) c.classList.toggle('on', c.dataset.id === id); };
       for (const id of run.offer) {
-        const d = defOf(id), lvl = matchLevel(run.flames, id) + 1;
-        const c = h('div.card', { 'data-id': id, role: 'button', tabindex: 0, 'aria-label': name('matches', id), style: { '--c': d.color } },
-          crisp(k => matchIcon(id, d.color, k), 112), h('span', { text: name('matches', id) }),
-          lvl > 1 ? h('i.lvl', {}, Array.from({ length: Math.min(5, lvl) }, () => h('u'))) : '');
+        const d = defOf(id), lvl = Math.min(5, matchLevel(run.flames, id) + 1);
+        const c = h('div.card', { 'data-id': id, role: 'button', tabindex: 0, 'aria-label': name('matches', id) + '. ' + name('matches', id, 1), style: { '--c': d.color } },
+          crisp(k => matchIcon(id, d.color, k), 86), h('b', { text: name('matches', id) }), h('p', { text: lvl > 1 ? name('matches', id, 2) || name('matches', id, 1) : name('matches', id, 1) }),
+          lvl > 1 ? h('i.lvl', {}, Array.from({ length: lvl }, () => h('u'))) : '');
         c.addEventListener('pointerdown', e => { read(id); drag = { id, pid: e.pointerId, x: e.clientX, y: e.clientY, c }; });
         c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { if (picked === id) onStrike(id, null); else read(id); } });
         cards.append(c);
       }
-      text.append(h('b', { text: t('pick') }), h('p', { text: t('pickHint') }));
-      if (run.offer.length === 1) { read(run.offer[0]); text.replaceChildren(h('b', { text: t('pick') })); }
-      tray.replaceChildren(text, h('div.drawer', {}, cards, h('div.striker')));
+      if (run.offer.length === 1) read(run.offer[0]);
+      tray.replaceChildren(teach ? h('div.teach', {}, h('span.finger'), h('b', { text: t('pick') })) : '', h('div.drawer', {}, cards, h('div.striker')));
       tray.classList.add('on');
     },
     // Возвращает true, если палец занят спичкой.
