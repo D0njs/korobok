@@ -1,112 +1,50 @@
-// Строки интерфейса. Названия спичек, теней и миров лежат в names.js.
-import { NAMES } from './names.js';
-
+// Все слова игры. Порядок языков: ru, en, de, es.
 const S = {
-  // ключ: [ru, en, de, es]
-  title: ['Коробок', 'Strike Twelve', 'Strike Twelve', 'Strike Twelve'],
-  tagline: ['Одна спичка. Один чирк. И весь стол в огне.', 'One match. One strike. The whole table ablaze.', 'Ein Holz. Ein Strich. Der ganze Tisch brennt.', 'Una cerilla. Un gesto. Toda la mesa arde.'],
-  strike: ['Чиркнуть', 'Strike', 'Anzünden', 'Encender'],
-  daily: ['Коробок дня', 'Daily box', 'Schachtel des Tages', 'Caja del día'],
-  dailyDone: ['Сегодня: {n}', 'Today: {n}', 'Heute: {n}', 'Hoy: {n}'],
-  streak: ['Дней подряд: {n}', 'Days in a row: {n}', 'Tage in Folge: {n}', 'Días seguidos: {n}'],
-  endless: ['Бесконечная ночь', 'Endless night', 'Endlose Nacht', 'Noche sin fin'],
-  boxes: ['Коробки', 'Boxes', 'Schachteln', 'Cajas'],
-  factory: ['Спички', 'Matches', 'Hölzer', 'Cerillas'],
-  orders: ['Заказы', 'Orders', 'Aufträge', 'Encargos'],
-  album: ['Альбом', 'Album', 'Album', 'Álbum'],
-  settings: ['Настройки', 'Settings', 'Einstellungen', 'Ajustes'],
-  locked: ['Сначала пройди: {x}', 'Clear {x} first', 'Schaffe zuerst: {x}', 'Supera antes: {x}'],
-  grade: ['Сорт {n}', 'Grade {n}', 'Sorte {n}', 'Grado {n}'],
-  best: ['Лучший счёт: {n}', 'Best score: {n}', 'Bestwert: {n}', 'Récord: {n}'],
-  noBest: ['Ещё не пройдено', 'Not cleared yet', 'Noch nicht geschafft', 'Aún sin superar'],
-  pick: ['Чиркни: взмахни от спички вверх', 'Strike: swipe up from the match', 'Anzünden: vom Holz nach oben wischen', 'Enciende: desliza hacia arriba'],
-  level: ['Уровень {n}', 'Level {n}', 'Stufe {n}', 'Nivel {n}'],
-  pause: ['Пауза', 'Paused', 'Pause', 'Pausa'],
-  resume: ['Продолжить', 'Resume', 'Weiter', 'Seguir'],
-  restart: ['Начать заново', 'Restart', 'Neu starten', 'Reiniciar'],
-  leave: ['Уйти к коробкам', 'Back to boxes', 'Zu den Schachteln', 'Volver a las cajas'],
-  won: ['Рассвет', 'Dawn', 'Morgenrot', 'Amanecer'],
-  lost: ['Ночь победила', 'The night has won', 'Die Nacht gewinnt', 'Ganó la noche'],
-  score: ['Счёт', 'Score', 'Punkte', 'Puntos'],
-  record: ['Новый рекорд', 'New record', 'Neuer Rekord', 'Nuevo récord'],
-  sparks: ['Искры', 'Sparks', 'Funken', 'Chispas'],
-  combo: ['Счёт цепи', 'Chain', 'Kette', 'Cadena'],
-  again: ['Ещё раз', 'Again', 'Nochmal', 'Otra vez'],
-  next: ['Дальше: {x}', 'Next: {x}', 'Weiter: {x}', 'Siguiente: {x}'],
-  home: ['К коробкам', 'Boxes', 'Schachteln', 'Cajas'],
-  share: ['Поделиться снимком', 'Share the photo', 'Foto teilen', 'Compartir foto'],
-  shareShort: ['Поделиться', 'Share', 'Teilen', 'Compartir'],
-  close: ['Закрыть', 'Close', 'Schließen', 'Cerrar'],
-  shareText: ['«Коробок», {box}. Счёт {score}. Моя лучшая фигура из спичек.', 'Strike Twelve, {box}. Score {score}. My best match figure.', 'Strike Twelve, {box}. {score} Punkte. Meine beste Figur.', 'Strike Twelve, {box}. {score} puntos. Mi mejor figura.'],
-  saved: ['Снимок сохранён', 'Photo saved', 'Foto gespeichert', 'Foto guardada'],
-  buy: ['Открыть за {n}', 'Unlock for {n}', 'Für {n} freischalten', 'Desbloquear por {n}'],
-  owned: ['В коробке', 'In the box', 'In der Schachtel', 'En la caja'],
-  poor: ['Не хватает искр: {n}', '{n} more sparks needed', 'Es fehlen {n} Funken', 'Faltan {n} chispas'],
-  labels: ['Этикетки', 'Labels', 'Etiketten', 'Etiquetas'],
-  labelHint: ['Одна этикетка меняет всю партию', 'One label changes the whole run', 'Ein Etikett verändert die ganze Partie', 'Una etiqueta cambia toda la partida'],
-  wearing: ['Наклеена', 'Applied', 'Aufgeklebt', 'Pegada'],
-  wear: ['Наклеить', 'Apply', 'Aufkleben', 'Pegar'],
-  photos: ['Снимки', 'Photos', 'Fotos', 'Fotos'],
-  noPhotos: ['Здесь будут твои лучшие фигуры из спичек.', 'Your best match figures will hang here.', 'Hier hängen bald deine besten Figuren.', 'Aquí colgarán tus mejores figuras.'],
-  goals: ['Достижения', 'Achievements', 'Erfolge', 'Logros'],
-  newMatch: ['Новая спичка в продаже', 'A new match is on sale', 'Ein neues Holz ist im Angebot', 'Hay una cerilla nueva'],
-  orderDone: ['Заказ выполнен: +{n}', 'Order complete: +{n}', 'Auftrag erledigt: +{n}', 'Encargo listo: +{n}'],
-  goalDone: ['Достижение: {x}', 'Achievement: {x}', 'Erfolg: {x}', 'Logro: {x}'],
-  ordersHint: ['Заказы выполняются сами, пока ты играешь', 'Orders fill up while you play', 'Aufträge erfüllen sich beim Spielen', 'Los encargos avanzan mientras juegas'],
-  music: ['Музыка', 'Music', 'Musik', 'Música'],
-  sfx: ['Звуки', 'Sounds', 'Klänge', 'Sonidos'],
-  buzz: ['Вибрация', 'Vibration', 'Vibration', 'Vibración'],
-  calm: ['Меньше вспышек и тряски', 'Fewer flashes and shakes', 'Weniger Blitze und Wackeln', 'Menos destellos y temblor'],
-  sens: ['Чуткость пальца', 'Finger sensitivity', 'Fingergefühl', 'Sensibilidad del dedo'],
-  lang: ['Язык', 'Language', 'Sprache', 'Idioma'],
-  wipe: ['Стереть прогресс', 'Erase progress', 'Fortschritt löschen', 'Borrar progreso'],
-  wipeSure: ['Нажми ещё раз, чтобы стереть всё', 'Tap again to erase everything', 'Nochmal tippen, um alles zu löschen', 'Toca otra vez para borrar todo'],
-  install: ['Чтобы играть без браузера: «Поделиться», затем «На экран „Домой“».', 'To play without the browser: Share, then Add to Home Screen.', 'Ohne Browser spielen: Teilen, dann „Zum Home-Bildschirm“.', 'Para jugar sin navegador: Compartir y luego Añadir a inicio.'],
-  safety: ['Настоящие спички детям не игрушка.', 'Real matches are not toys.', 'Echte Streichhölzer sind kein Spielzeug.', 'Las cerillas de verdad no son un juguete.'],
-  noGL: ['Телефон не смог включить графику. Обнови систему или открой игру в другом браузере.', 'This phone could not start the graphics. Update the system or try another browser.', 'Die Grafik startet nicht. Aktualisiere das System oder nimm einen anderen Browser.', 'No se pudo iniciar el gráfico. Actualiza el sistema o prueba otro navegador.'],
-  litN: ['Сгорело', 'Burnt', 'Verbrannt', 'Quemadas'],
-  bestStrike: ['Лучший чирк', 'Best strike', 'Bester Zug', 'Mejor golpe'],
-  goOn: ['Дальше: стол {n}', 'Go on: table {n}', 'Weiter: Tisch {n}', 'Seguir: mesa {n}'],
-  table: ['Стол {n}', 'Table {n}', 'Tisch {n}', 'Mesa {n}'],
-  needLight: ['Нужно света: {n}', 'Light needed: {n}', 'Licht nötig: {n}', 'Luz necesaria: {n}'],
-  dawn: ['Светло!', 'Bright!', 'Hell!', '¡Luz!'],
-  dark: ['Темно', 'Darkness', 'Dunkel', 'Oscuridad'],
-  savedN: ['Сбережено чирков: {n}', 'Strikes saved: {n}', 'Gesparte Striche: {n}', 'Golpes ahorrados: {n}'],
-  willBurn: ['Загорится: {n}', 'Will burn: {n}', 'Es brennen: {n}', 'Arderán: {n}'],
-  handEmpty: ['Все спички на столе', 'All matches are on the table', 'Alle Hölzer liegen auf dem Tisch', 'Todas las cerillas en la mesa'],
-  shake: ['Встряхнуть коробок', 'Shake the box', 'Schachtel schütteln', 'Agitar la caja'],
-  empty: ['Сначала выложи спички на стол', 'Lay some matches first', 'Leg zuerst Hölzer auf den Tisch', 'Primero pon cerillas en la mesa'],
-  burntFinger: ['Ай! Догорела в пальцах', 'Ouch! Burnt to your fingers', 'Autsch! Bis zu den Fingern', '¡Ay! Se quemó en los dedos'],
-  label: ['Этикетка', 'Label', 'Etikett', 'Etiqueta'],
-  pickMatch: ['Возьми спичку в коробок', 'Take a match for your box', 'Nimm ein Holz in die Schachtel', 'Elige una cerilla para la caja'],
-  pickLabel: ['Наклей этикетку', 'Stick on a label', 'Kleb ein Etikett auf', 'Pega una etiqueta'],
-  picksN: ['Ещё выборов: {n}', 'Picks left: {n}', 'Noch {n} mal wählen', 'Elecciones: {n}'],
-  pair: ['Даёт две', 'You get two', 'Du bekommst zwei', 'Recibes dos'],
-  have: ['Есть {n}, дадут ещё две', 'You have {n}, get two more', 'Du hast {n}, zwei dazu', 'Tienes {n}, recibes dos'],
-  teach_lay: ['Окружи тень спичками', 'Surround the shadow with matches', 'Umzingle den Schatten mit Hölzern', 'Rodea la sombra con cerillas'],
-  teach_join: ['Клади так, чтобы спички касались', 'Make the matches touch', 'Die Hölzer müssen sich berühren', 'Haz que se toquen'],
-  teach_strike: ['Проведи по тёрке и поднеси огонь', 'Swipe the striker, bring the flame', 'Über die Reibe ziehen, Feuer bringen', 'Frota la lija y acerca el fuego'],
+  title: ['Коробок', 'One Match', 'Ein Streichholz', 'Una cerilla'],
+  box: ['КОРОБОК', 'ONE MATCH', 'EIN HOLZ', 'CERILLA'],
+  tagline: ['Одна спичка, и небо играет песню', 'One match, and the sky plays a song', 'Ein Streichholz, und der Himmel spielt ein Lied', 'Una cerilla y el cielo toca una canción'],
+  swipe: ['Чиркни: проведи вверх', 'Swipe up to strike', 'Zum Anzünden nach oben wischen', 'Desliza hacia arriba para encender'],
+  blow: ['Взмахни по небу: ветер сдвинет фонарики', 'Swipe the sky: the wind moves the lanterns', 'Wisch über den Himmel: Wind schiebt die Laternen', 'Desliza por el cielo: el viento mueve los faroles'],
+  goal: ['Сыграй песню до конца, пока есть спички', 'Play the song to the end before you run out of matches', 'Spiel das Lied zu Ende, solange du Hölzer hast', 'Toca la canción entera antes de quedarte sin cerillas'],
+  sung: ['Песня спета!', 'Song complete!', 'Lied geschafft!', '¡Canción completa!'],
+  one: ['Одной спичкой!', 'With a single match!', 'Mit einem einzigen Holz!', '¡Con una sola cerilla!'],
+  used: ['Спичек: {n}. Лучшая цепь: {c}', 'Matches used: {n}. Best chain: {c}', 'Hölzer: {n}. Beste Kette: {c}', 'Cerillas: {n}. Mejor cadena: {c}'],
+  choose: ['Кого позвать в небо?', 'Who joins the sky?', 'Wer kommt an den Himmel?', '¿A quién llamas al cielo?'],
+  lost: ['Спички кончились', 'Out of matches', 'Keine Hölzer mehr', 'Sin cerillas'],
+  almost: ['До конца песни оставалось нот: {n}', 'Notes left to the end: {n}', 'Bis zum Ende fehlten Töne: {n}', 'Notas que faltaban: {n}'],
+  record: ['Лучшая цепь: {n}', 'Best chain: {n}', 'Beste Kette: {n}', 'Mejor cadena: {n}'],
+  far: ['Спето песен: {n}', 'Songs played: {n}', 'Gespielte Lieder: {n}', 'Canciones tocadas: {n}'],
+  top: ['Рекорд: {n}', 'Best: {n}', 'Rekord: {n}', 'Récord: {n}'],
+  encoreN: ['Песня {n}, на бис', 'Song {n}, encore', 'Lied {n}, Zugabe', 'Canción {n}, bis'], more: ['На бис!', 'Encore!', 'Zugabe!', '¡Otra!'],
+  songN: ['Песня {n} из {m}', 'Song {n} of {m}', 'Lied {n} von {m}', 'Canción {n} de {m}'],
+  again: ['Ещё раз', 'Again', 'Nochmal', 'Otra vez'], home: ['На берег', 'To the shore', 'Zum Ufer', 'A la orilla'], go: ['Дальше', 'Continue', 'Weiter', 'Seguir'],
+  gala: ['Все песни спеты!', 'Every song played!', 'Alle Lieder gespielt!', '¡Todas las canciones!'], galaText: ['Весь берег аплодирует тебе', 'The whole shore is cheering for you', 'Das ganze Ufer jubelt dir zu', 'Toda la orilla te aplaude'],
+  pause: ['Пауза', 'Paused', 'Pause', 'Pausa'], resume: ['Играть', 'Resume', 'Weiter', 'Seguir'], quit: ['Начать заново', 'Start over', 'Neu beginnen', 'Empezar de nuevo'],
+  music: ['Музыка', 'Music', 'Musik', 'Música'], sfx: ['Звуки', 'Sounds', 'Geräusche', 'Sonidos'], buzz: ['Вибрация', 'Vibration', 'Vibration', 'Vibración'], on: ['есть', 'on', 'an', 'sí'], off: ['нет', 'off', 'aus', 'no'],
+  nogl: ['Этот браузер слишком старый для игры. Открой ссылку в свежем Safari или Chrome.', 'This browser is too old for the game. Please open the link in a current Safari or Chrome.', 'Dieser Browser ist zu alt für das Spiel. Öffne den Link in einem aktuellen Safari oder Chrome.', 'Este navegador es demasiado antiguo. Abre el enlace en un Safari o Chrome actual.'],
 };
-
-export const LANGS = ['ru', 'en', 'de', 'es'];
-export const LANG_NAMES = { ru: 'Русский', en: 'English', de: 'Deutsch', es: 'Español' };
-let cur = 0;
-export function setLang(code) {
-  const c = code || (navigator.language || 'en').slice(0, 2).toLowerCase();
-  const near = { uk: 'ru', be: 'ru', kk: 'ru' };
-  cur = Math.max(0, LANGS.includes(c) ? LANGS.indexOf(c) : LANGS.indexOf(near[c] || 'en'));
-  document.documentElement.lang = LANGS[cur];
-  document.title = t('title');
-}
-export const lang = () => LANGS[cur];
-export function t(key, vars) {
-  let s = S[key] ? S[key][cur] : key;
-  if (vars) for (const k in vars) s = s.replace('{' + k + '}', typeof vars[k] === 'number' ? num(vars[k]) : vars[k]);
-  return s;
-}
-// Имя и описание из names.js: name('matches', 'plain') -> 'Простая'
-export function name(group, id, i = 0) {
-  const g = (NAMES[LANGS[cur]] || NAMES.en || {})[group] || {};
-  return (g[id] && g[id][i]) || (i ? '' : id);
-}
-export const num = n => n.toLocaleString(LANGS[cur]);
+// Карточки: [имя, что делает]
+const CARDS = {
+  lamp: [['Ещё фонарики', 'Плюс пять в небо'], ['More lanterns', 'Five more in the sky'], ['Mehr Laternen', 'Fünf mehr am Himmel'], ['Más faroles', 'Cinco más en el cielo']],
+  fish: [['Рыбки', 'Плывут стайкой'], ['Goldfish', 'Swim in a school'], ['Goldfische', 'Schwimmen im Schwarm'], ['Peces', 'Nadan en banco']],
+  crane: [['Журавли', 'Горят и летят дальше'], ['Cranes', 'Keep flying on fire'], ['Kraniche', 'Fliegen brennend weiter'], ['Grullas', 'Vuelan en llamas']],
+  rabbit: [['Лунные зайцы', 'Искра прыгает к соседям'], ['Moon rabbits', 'Sparks hop to neighbours'], ['Mondhasen', 'Funken hüpfen weiter'], ['Conejos', 'La chispa salta a otros']],
+  jelly: [['Медузы', 'Искры висят долго'], ['Jellyfish', 'Sparks linger'], ['Quallen', 'Funken bleiben lange'], ['Medusas', 'Chispas que perduran']],
+  star: [['Звёзды', 'Бьют пятью лучами'], ['Stars', 'Shoot five rays'], ['Sterne', 'Schießen fünf Strahlen'], ['Estrellas', 'Lanzan cinco rayos']],
+  hedgehog: [['Ёжики', 'Иголки во все стороны'], ['Hedgehogs', 'Needles fly everywhere'], ['Igel', 'Nadeln in alle Richtungen'], ['Erizos', 'Púas en todas partes']],
+  bee: [['Пчёлы', 'Рой из восьми'], ['Bees', 'A swarm of eight'], ['Bienen', 'Ein Schwarm aus acht'], ['Abejas', 'Un enjambre de ocho']],
+  cat: [['Кот', 'Стягивает всех к себе'], ['Cat', 'Pulls everyone in'], ['Katze', 'Zieht alle an'], ['Gato', 'Atrae a todos']],
+  doll: [['Матрёшка', 'Внутри ещё две'], ['Nesting doll', 'Two more inside'], ['Matroschka', 'Zwei weitere drin'], ['Matrioska', 'Dos más dentro']],
+  whale: [['Кит', 'Взрыв на полнеба'], ['Whale', 'Bursts across the sky'], ['Wal', 'Explodiert riesig'], ['Ballena', 'Estalla en medio cielo']],
+  dragon: [['Дракон', 'Горит от головы до хвоста'], ['Dragon', 'Burns head to tail'], ['Drache', 'Brennt von Kopf bis Schwanz'], ['Dragón', 'Arde de cabeza a cola']],
+  pack: [['Полный коробок', 'Плюс пять спичек'], ['Full box', 'Five more matches'], ['Volle Schachtel', 'Fünf Hölzer mehr'], ['Caja llena', 'Cinco cerillas más']],
+  tar: [['Смола', 'Все искры висят дольше'], ['Pine tar', 'All sparks last longer'], ['Harz', 'Alle Funken halten länger'], ['Resina', 'Las chispas duran más']],
+  powder: [['Порох', 'Все взрывы шире'], ['Gunpowder', 'All bursts are wider'], ['Pulver', 'Alle Explosionen größer'], ['Pólvora', 'Explosiones más amplias']],
+  breeze: [['Ветерок', 'Плюс два порыва на спичку'], ['Breeze', 'Two more gusts per match'], ['Brise', 'Zwei Böen mehr pro Holz'], ['Brisa', 'Dos ráfagas más por cerilla']],
+};
+const LANGS = ['ru', 'en', 'de', 'es']; let L = 0;
+export function speak(lang) { const l = lang || (navigator.languages || [navigator.language || 'en']).map(x => x.slice(0, 2)).find(x => LANGS.includes(x) || ['uk', 'be', 'kk'].includes(x)) || 'en'; L = Math.max(0, LANGS.indexOf(['uk', 'be', 'kk'].includes(l) ? 'ru' : l)); document.documentElement.lang = LANGS[L]; return LANGS[L]; }
+export const tr = (k, v = {}) => S[k][L].replace(/\{(\w)\}/g, (_, x) => v[x]);
+export const card = id => CARDS[id][L];
+export const pick = list => list[L];
+export { LANGS, S, CARDS };

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Бумажные звери</title><link rel="icon" href="data:,">
+<style>
+body { margin: 0; background: #10142c; color: #cfd3f5; font: 13px sans-serif; }
+.sky { position: relative; display: inline-block; background: linear-gradient(#2b3a7a, #7a4a9a 55%, #ff9a6b); vertical-align: top; margin: 6px; }
+.sky canvas { position: absolute; }
+</style></head>
+<body><script type="module">
+// ?who=fish,lamp  кто (без него все), &one=600 один крупно, &v=0..3 цвет, &glow с ореолом, как у шейдера, &line только контуры искрами
+import { PAPER } from '../src/paper.js';
+const q = new URLSearchParams(location.search), who = (q.get('who') || Object.keys(PAPER).join()).split(','), dpr = devicePixelRatio, el = t => document.body.appendChild(document.createElement(t));
+const sky = (w, h) => { const d = el('div'); d.className = 'sky'; d.style.width = w + 'px'; d.style.height = h + 'px'; return d; };
+function paint(box, x, y, s, f) {
+  const c = document.createElement('canvas'), pad = q.has('glow') ? s * 0.3 : 0; c.width = c.height = Math.round((s + pad * 2) * dpr); c.style.cssText = `left:${x - pad}px;top:${y - pad}px;width:${s + pad * 2}px`;
+  const g = c.getContext('2d'); g.scale(dpr, dpr); g.translate(pad, pad); g.scale(s / 200, s / 200); f(g, c, s); box.append(c);
+}
+const beast = (k, v) => (g, c, s) => {
+  if (q.has('glow')) { const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const b = t.getContext('2d'); b.setTransform(g.getTransform()); PAPER[k].draw(b, v); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'lighter'; for (const [r, a] of [[0.05, 0.5], [0.13, 0.5]]) { g.filter = `blur(${s * r * dpr}px)`; g.globalAlpha = a; g.drawImage(t, 0, 0); } g.restore(); }
+  PAPER[k].draw(g, v);
+};
+// Контур искрами: так зверь взорвётся в небе.
+const sparks = k => g => {
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', PAPER[k].line); const n = 90, L = p.getTotalLength();
+  for (let i = 0; i < n; i++) { const a = p.getPointAtLength(L * i / n); g.fillStyle = '#ffdf8a'; g.beginPath(); g.arc(a.x, a.y, 1.9, 0, 7); g.fill(); }
+};
+const t0 = performance.now();
+if (q.has('one')) { const s = +q.get('one'), b = sky(s, s); paint(b, 0, 0, s, beast(who[0], +(q.get('v') || 0))); }
+else if (q.has('line')) for (const k of who) paint(sky(200, 200), 0, 0, 200, sparks(k));
+else if (q.has('row')) { const s = +q.get('row'); for (const k of who) for (let v = 0; v < 4; v++) paint(sky(s, s), 0, 0, s, beast(k, v)); }
+else for (const k of who) {
+  const b = sky(960, 440); paint(b, 10, 10, 300, beast(k, 0)); paint(b, 330, 10, 200, beast(k, 1)); paint(b, 540, 10, 200, beast(k, 2)); paint(b, 750, 10, 200, beast(k, 3));
+  for (let v = 0; v < 4; v++) { paint(b, 330 + v * 104, 220, 96, beast(k, v)); paint(b, 330 + v * 52, 330, 44, beast(k, v)); paint(b, 560 + v * 52, 380, 44, beast(k, v)); }
+  paint(b, 770, 230, 180, sparks(k)); paint(b, 20, 330, 96, beast(k, 0)); paint(b, 130, 340, 44, beast(k, 0)); paint(b, 190, 350, 24, beast(k, 0));
+}
+window.info = `${who.length} зверей, ${Math.round(performance.now() - t0)} мс`; window.ready = true;
+</script></body></html>
