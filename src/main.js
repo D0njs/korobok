@@ -4,7 +4,7 @@ import { Stage } from './draw.js';
 import { Hand, reach } from './hand.js';
 import { Sound } from './sound.js';
 import { Hud } from './hud.js';
-import { city } from './cities.js';
+import { city, CITIES } from './cities.js';
 import { parse, piece } from './melody.js';
 import { SONGS } from './songs.js';
 import { BEASTS } from './beasts.js';
@@ -20,7 +20,7 @@ if (!stage.gl) { $('screen').className = 'open lose'; $('screen').textContent = 
 
 let run, sky, song, mode = 'title', clock = 0, bump = 0, gifts = [], ring = null, last = 0, fin = 0, hintAt = 0;
 const buzz = n => { if (save.set.buzz) navigator.vibrate?.(n); };
-const hud = new Hud(stage, { pause: () => pause(), resume: () => resume(), restart: () => fresh(), take: id => { sound.wake(); sound.fx('strike', { gain: .5 }); Tour.take(run, id); if (!save.beasts.includes(id)) save.beasts.push(id); play(); mode = 'play'; }, set: (k, v) => { save.set[k] = v; store(save); sound.volume(save.set.music, save.set.sfx); }, more: () => cards(), lang: l => { save.set.lang = l; store(save); location.reload(); } });
+const hud = new Hud(stage, { pause: () => pause(), resume: () => resume(), restart: () => fresh(), take: id => { sound.wake(); sound.fx('strike', { gain: .5 }); Tour.take(run, id); if (!save.beasts.includes(id)) save.beasts.push(id); play(); mode = 'play'; hud.place(CITIES[song.city].name, song.name); }, set: (k, v) => { save.set[k] = v; store(save); sound.volume(save.set.music, save.set.sfx); }, more: () => cards(), lang: l => { save.set.lang = l; store(save); location.reload(); } });
 const hand = new Hand($('stage'), stage, {
   ready: () => (mode === 'title' || mode === 'play') && sky.phase === 'play' && (sky.box > 0 || sky.puffs > 0),
   wind: () => mode === 'play' && (run.stop > 0 || save.runs > 0),
@@ -37,12 +37,12 @@ function fit() { const [a, b] = inset(); stage.resize(innerWidth, innerHeight, d
 function play() {
   hud.close(); song = SONGS[name()]; const notes = piece(song, Tour.want(run.stop));
   save.run = run; store(save); sky = new Sky({ notes, bpm: song.bpm, herd: run.herd, box: run.box, H: stage.H, seed: run.seed + run.stop * 101, mods: run.mods }); sky.bar = song.bar;
-  stage.city(city('lake', run.stop)); stage.on = 0; hud.song(notes); hud.chain(0); sound.prep(run.herd, parse(song).notes); hintAt = clock;
+  if (stage.at !== song.city) stage.city(city(stage.at = song.city)); stage.on = 0; hud.song(notes); hud.chain(0); sound.prep(run.herd, parse(song).notes); hintAt = clock;
   if (run.stop === 1 && !save.seen.wind) hud.hint('blow');
 }
 const name = () => run.songs[run.stop % run.songs.length];
-function cards() { hud.win({ ...run.last, name: SONGS[run.last.id].name, offers: Tour.offers(run), stop: run.stop - 1, stops: Tour.STOPS }); }
-function fresh() { save.runs++; run = Tour.begin(Date.now() % 1e9, save.runs === 1); play(); mode = 'play'; sound.hush(); }
+function cards() { hud.win({ ...run.last, name: SONGS[run.last.id].name, place: CITIES[SONGS[run.last.id].city].name, offers: Tour.offers(run), stop: run.stop - 1, stops: Tour.STOPS }); }
+function fresh() { save.runs++; run = Tour.begin(Date.now() % 1e9, save.runs === 1); play(); mode = 'play'; sound.hush(); hud.place(CITIES[song.city].name, song.name); }
 function pause() { if (mode !== 'play') return; mode = 'pause'; hud.pause(save.set, lang); }
 function resume() { hud.close(); mode = 'play'; sound.wake(); }
 

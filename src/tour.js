@@ -12,7 +12,8 @@ export function dice(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79
 const mix = (l, r) => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [l[i], l[j]] = [l[j], l[i]]; } return l; };
 
 export function begin(seed, first = false) {
-  const r = dice(seed), all = mix(Object.keys(SONGS), r), songs = first ? ['jingle', ...all.filter(k => k !== 'jingle')] : all;
+  const r = dice(seed), all = mix(Object.keys(SONGS), r), songs = first ? ['jingle'] : [all[0]]; let rest = all.filter(k => k !== songs[0]);
+  while (rest.length) { const k = rest.find(q => SONGS[q].city !== SONGS[songs.at(-1)].city) || rest[0]; songs.push(k); rest = rest.filter(q => q !== k); }   // соседние города разные
   return { seed, stop: 0, songs, herd: Array(29).fill('lamp'), mods: {}, box: BOX.start + (first ? 2 : 0), picks: [], best: 0 };
 }
 // Три карточки: два зверя и что-нибудь ещё.

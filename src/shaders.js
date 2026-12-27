@@ -7,7 +7,7 @@ export const FULL = `layout(location=0) in vec2 a; out vec2 v; void main() { v =
 
 // Вечернее небо: четыре цвета сверху вниз, облака, звёзды. Облака подсвечивает салют прошлого кадра.
 export const SKY = `${HASH}
-in vec2 v; out vec4 o; uniform vec3 c0, c1, c2, c3, sun; uniform float t, night, dark; uniform vec2 u_view; uniform sampler2D noise, glow;
+in vec2 v; out vec4 o; uniform vec3 c0, c1, c2, c3, sun; uniform float t, night, dark, aura; uniform vec2 u_view; uniform sampler2D noise, glow;
 void main() {
   float y = v.y; vec2 p = v * u_view;
   vec3 c = mix(c0, c1, smoothstep(0., .48, y)); c = mix(c, c2, smoothstep(.38, .82, y)); c = mix(c, c3, smoothstep(.74, 1., y));
@@ -17,6 +17,9 @@ void main() {
   float a = texture(noise, vec2(p.x / 760. + t * .0021, p.y / 250.)).r, b = texture(noise, vec2(p.x / 300. - t * .0016, p.y / 96. + .37)).g;
   float m = smoothstep(.5, .86, a * .72 + b * .34 + .1 * sin(y * 9.)) * smoothstep(.08, .4, y) * smoothstep(1.02, .72, y);
   vec3 lit = mix(c1 * 1.25, c3 * 1.05, smoothstep(.3, .95, y));
+  // Северное сияние: занавес с резким нижним краем.
+  if (aura > 0.) for (int i = 0; i < 2; i++) { float k = float(i), e = .36 + k * .14 + .07 * sin(p.x / 88. + t * .11 + k * 2.) + .045 * sin(p.x / 37. - t * .17 + k) - y, ray = .4 + 1.1 * texture(noise, vec2(p.x / 150. + k * .3 + t * .008, .4 + k * .2)).g;
+    c += aura * smoothstep(-.025, .02, e) * exp(-max(e, 0.) / (.09 + .08 * ray)) * ray * mix(vec3(.12, .95, .55), vec3(.55, .3, .95), clamp(e * 4.5, 0., 1.)) * (.5 - .18 * k); }
   c = mix(c, lit, m * .5) ; c *= mix(vec3(1), vec3(.42, .4, .55), dark); c += g * (.05 + .42 * m);
   vec2 q = floor(p / 11.), f = p - (q + .5 + .7 * (vec2(hash2(q), hash2(q + 7.)) - .5)) * 11.; float h = hash2(q + 3.);
   float star = step(.86, h) * exp(-dot(f, f) * (1.4 + 3. * hash(h * 91.))) * (.65 + .35 * sin(t * (1. + 3. * h) + h * 40.));

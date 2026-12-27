@@ -41,7 +41,10 @@ export class Stage {
   city(c) {
     const gl = this.gl; if (this.town) for (const t of Object.values(this.town.tex)) gl.deleteTexture(t);
     this.town = { ...c, col: Object.fromEntries(['c0', 'c1', 'c2', 'c3', 'deep', 'tint'].map(k => [k, hex(c[k])])), tex: { pic: texture(gl, c.pic, { mip: true }), win: texture(gl, c.win, { mip: true }) } };
+    this.motes = []; for (let i = 0; i < 60; i++) this.air(Math.random() * this.shore, 1);
   }
+  // Снег или лепестки сакуры, если город их любит.
+  air(y, chance) { const a = this.town.air, snow = a === 'snow'; if (a && Math.random() < chance) this.mote(Math.random() * this.vw, y, (Math.random() - .5) * 30, 26, snow ? 1.3 + Math.random() * 1.5 : 2 + Math.random(), 18, snow ? [.85, .92, 1] : [1, .6, .78], { g: 15, drag: .5, a: snow ? .7 : .85 }); }
 
   // Салют: o это фонарик, который взорвался.
   boom(x, y, R, look) { this.fx.push({ x, y, R, t0: this.t, seed: Math.random(), hold: 1, kind: 0, row: 0, a: [1, .6, .3], b: [1, .9, .6], ...look }); if (this.fx.length > 88) this.fx.shift(); }
@@ -53,11 +56,11 @@ export class Stage {
     const gl = this.gl, { p, vw, shore, town } = this; if (gl.isContextLost() || !town) return;
     this.t += dt; this.dark += ((view.dark || 0) - this.dark) * (1 - Math.exp(-dt * 3.5)); const t = this.t, V = [vw, shore];
     gl.disable(gl.BLEND); into(gl, this.scene);
-    p.sky({ ...town.col, sun: [...town.sun, 0], t, night: this.night, dark: this.dark, u_view: V, noise: this.noise, glow: this.ups[3].tex }); this.quad();
+    p.sky({ ...town.col, sun: [...town.sun, 0], t, night: this.night, dark: this.dark, aura: town.aura || 0, u_view: V, noise: this.noise, glow: this.ups[3].tex }); this.quad();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const cw = Math.max(780, vw), ch = cw * 320 / 780;
     p.city({ u_view: V, box: [vw / 2 - cw / 2, shore - ch, cw, ch], pic: town.tex.pic, win: town.tex.win, on: this.on, t, dark: this.dark, warm: [1, .72, .34] }); this.quad();
-    this.world(view, dt);
+    this.world(view, dt); this.air(-6, dt * 5);
     p.line({ u_view: V, t }); this.lines.draw();
     p.soft({ u_view: V, noise: this.noise }); this.soft.draw();
     p.sprite({ u_view: V, pic: this.pic }); this.sprites.draw();

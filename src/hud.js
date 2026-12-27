@@ -31,8 +31,10 @@ export class Hud {
   stop(stop, stops) { return stop < stops ? tr('songN', { n: stop + 1, m: stops }) : tr('encoreN', { n: stop + 1 }); }
   title({ far, stop, stops }) { this.open('title', h('h1', { text: tr('title') }), h('p', { text: tr('tagline') }), stop > 0 ? h('p.best', { text: this.stop(stop, stops) }) : far > 0 && h('p.best', { text: tr('far', { n: far }) })); }
   pic(id) { const c = h('canvas', { width: 220, height: 220 }), x = c.getContext('2d'), s = this.stage, cell = s.cells[id === 'dragon' ? 'dragonHead' : id]; if (cell) x.drawImage(s.sheet, (cell.at + 1) % 8 * 256, ((cell.at + 1) / 8 | 0) * 256, 256, 256, 0, 0, 220, 220); else symbol(x, id); return c; }
-  win({ name, one, used, chain, offers, stop, stops }) {
-    this.open('win', h('div.banner', h('small', { text: this.stop(stop, stops) }), h('h2', { text: tr(one ? 'one' : 'sung') }), h('p', { text: '«' + pick(name) + '»' }), h('p.dim', { text: tr('used', { n: used, c: chain }) })),
+  // Вывеска в начале песни: город и что в нём играют.
+  place(city, name) { const e = $('place'); e.replaceChildren(h('b', { text: pick(city) }), h('span', { text: pick(name) })); e.className = ''; void e.offsetWidth; e.className = 'show'; }
+  win({ name, place, one, used, chain, offers, stop, stops }) {
+    this.open('win', h('div.banner', h('small', { text: this.stop(stop, stops) }), h('h2', { text: tr(one ? 'one' : 'sung') }), h('p', { text: '«' + pick(name) + '», ' + pick(place) }), h('p.dim', { text: tr('used', { n: used, c: chain }) })),
       h('div.pick', h('h3', { text: tr('choose') }), h('div.cards', offers.map((id, i) => h('button.card', { style: { '--i': i }, onclick: () => this.on.take(id) }, this.pic(id), h('b', { text: card(id)[0] }), h('span', { text: card(id)[1] }))))));
   }
   gala({ chain }) { this.open('win', h('div.banner', h('h2', { text: tr('gala') }), h('p', { text: tr('galaText') }), h('p.dim', { text: tr('record', { n: chain }) })), h('div.pick', h('button.big', { text: tr('more'), onclick: () => this.on.more() }))); }
