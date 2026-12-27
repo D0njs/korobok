@@ -7,7 +7,7 @@ body { margin: 0; background: #10142c; color: #cfd3f5; font: 13px sans-serif; }
 </style></head>
 <body><script type="module">
 // ?who=fish,lamp  кто (без него все), &one=600 один крупно, &v=0..3 цвет, &glow с ореолом, как у шейдера, &line только контуры искрами
-import { PAPER } from '../src/paper.js';
+import { PAPER } from '../src/paper2.js';
 const q = new URLSearchParams(location.search), who = (q.get('who') || Object.keys(PAPER).join()).split(','), dpr = devicePixelRatio, el = t => document.body.appendChild(document.createElement(t));
 const sky = (w, h) => { const d = el('div'); d.className = 'sky'; d.style.width = w + 'px'; d.style.height = h + 'px'; return d; };
 function paint(box, x, y, s, f) {

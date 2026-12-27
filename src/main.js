@@ -1,5 +1,5 @@
 // Коробок: одна спичка, и небо играет песню.
-import { Sky, W } from './sky.js';
+import { Sky, W, RULES } from './sky.js';
 import { Stage } from './draw.js';
 import { Hand, reach } from './hand.js';
 import { Sound } from './sound.js';
@@ -36,7 +36,7 @@ function fit() { const [a, b] = inset(); stage.resize(innerWidth, innerHeight, d
 // Новая песня: небо, город, гирлянда, звуки.
 function play() {
   hud.close(); song = SONGS[name()]; const notes = piece(song, Tour.want(run.stop));
-  save.run = run; store(save); sky = new Sky({ notes, bpm: song.bpm, herd: run.herd, box: run.box, H: stage.H, seed: run.seed + run.stop * 101, mods: run.mods }); sky.bar = song.bar;
+  save.run = run; store(save); sky = new Sky({ notes, bpm: song.bpm, herd: run.herd, box: run.box, H: stage.H, seed: run.seed + run.stop * 101, mods: run.mods, gift: Tour.gift(run.stop) }); sky.bar = song.bar;
   if (stage.at !== song.city) stage.city(city(stage.at = song.city)); stage.on = 0; hud.song(notes); hud.chain(0); sound.prep(run.herd, parse(song).notes); hintAt = clock;
   if (run.stop === 1 && !save.seen.wind) hud.hint('blow');
 }
@@ -56,7 +56,7 @@ const pan = x => Math.max(-.8, Math.min(.8, (x / W - .5) * 1.4));
 
 function events() {
   for (const e of sky.ev) {
-    if (e.type === 'pop') { burst(e.o); stage.shake = Math.min(5, stage.shake + 1.1); sound.pop(e, sky, pan(e.o.x)); if (e.o.id % 2) buzz(6); if (sky.phase !== 'won' || !e.fill) hud.chain(e.chain); stage.on = Math.min(1, sky.n / sky.notes.length); save.notes++; }
+    if (e.type === 'pop') { burst(e.o); stage.shake = Math.min(5, stage.shake + 1.1); sound.pop(e, sky, pan(e.o.x)); if (e.o.id % 2) buzz(6); if (sky.phase !== 'won' || !e.fill) hud.chain(e.chain, sky.box < RULES.full ? (e.chain % sky.gift || sky.gift) / sky.gift : 0); stage.on = Math.min(1, sky.n / sky.notes.length); save.notes++; }
     else if (e.type === 'flare') { stage.spray(stage.x0 + e.x, stage.y0 + e.y, 24, 200, [1.6, 1, .45]); stage.shake = 3; sound.fx('boom1', { gain: .35, rate: 1.4, pan: pan(e.x) }); }
     else if (e.type === 'lit') sound.fx('fuse', { gain: .25, pan: pan(e.o.x) });
     else if (e.type === 'gift') { gifts.push({ x: stage.x0 + e.x, y: stage.y0 + e.y, t: 0 }); sound.voice('star', 84, sound.now + .05, .3); sound.voice('star', 91, sound.now + .13, .3); }

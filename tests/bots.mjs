@@ -55,7 +55,7 @@ if (process.argv[1]?.endsWith('bots.mjs') && process.argv[2] !== 'tour') {
 export function tour(bot, seed, log) {
   const run = Tour.begin(seed); if (process.env.LAMPS) run.herd.length = +process.env.LAMPS; const r = Tour.dice(seed + 99); let t = 0;
   for (;;) {
-    const song = SONGS[run.songs[run.stop % run.songs.length]], g = game(bot, { notes: piece(song, Tour.want(run.stop)), bpm: song.bpm, herd: run.herd, box: run.box, seed: run.seed + run.stop * 101, mods: run.mods, H: +process.env.H || 560 });
+    const song = SONGS[run.songs[run.stop % run.songs.length]], g = game(bot, { notes: piece(song, Tour.want(run.stop)), bpm: song.bpm, herd: run.herd, box: run.box, seed: run.seed + run.stop * 101, mods: run.mods, H: +process.env.H || 560, gift: Tour.gift(run.stop) });
     t += g.t; log?.push({ stop: run.stop, won: g.won, used: g.used, left: g.left, best: Math.max(0, ...g.chains), t: g.t, box: run.box });
     if (!g.won) return { stop: run.stop, t }; if (run.stop + 1 >= (+process.env.STOPS || Tour.STOPS)) return { stop: run.stop + 1, t };
     Tour.next(run, g.left, {}); Tour.take(run, Tour.offers(run)[r() * 3 | 0]);

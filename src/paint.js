@@ -1,5 +1,5 @@
 // Картинки, которые один раз рисуются при запуске: атлас фонариков, шум, контуры для салюта, коробок со спичками.
-import { PAPER } from './paper.js';
+import { PAPER } from './paper2.js';
 import { STARS } from './shaders.js';
 
 const make = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };

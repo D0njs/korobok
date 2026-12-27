@@ -21,7 +21,8 @@ export class Hud {
       if (now) { x.strokeStyle = '#fff8'; x.lineWidth = 1; x.beginPath(); x.arc(X, Y, r + 2.6, 0, 7); x.stroke(); }
     }
   }
-  chain(n) { const e = this.num; if (!n) { e.classList.add('gone'); return; } e.textContent = n; e.className = n >= 40 ? 'c4' : n >= 25 ? 'c3' : n >= 12 ? 'c2' : 'c1'; e.classList.remove('beat'); void e.offsetWidth; e.classList.add('beat'); }
+  // n: длина цепи, k: сколько пройдено до спички в подарок.
+  chain(n, k = 0) { const e = this.num; e.style.setProperty('--k', k); if (!n) { e.classList.add('gone'); return; } e.textContent = n; e.className = n >= 40 ? 'c4' : n >= 25 ? 'c3' : n >= 12 ? 'c2' : 'c1'; e.classList.remove('beat'); void e.offsetWidth; e.classList.add('beat'); }
   hint(key) { if (this.key === key) return; this.key = key; this.tip.className = key || ''; this.tip.replaceChildren(...(key ? [h('i'), h('span', { text: tr(key) })] : [])); }
   float(text, x, y) { const e = h('b.float', { text, style: { left: x + 'px', top: y + 'px' } }); this.top.append(e); setTimeout(() => e.remove(), 1300); }
   puffs(n) { if (n === this.pn) return; this.pn = n; $('puffs').replaceChildren(...Array.from({ length: n }, () => h('i'))); }

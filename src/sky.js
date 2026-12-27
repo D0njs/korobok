@@ -7,8 +7,8 @@ const FUSE = .07, FLARE = 38, DT = 1 / 60, TAU = Math.PI * 2;
 export const RULES = { calm: .4, refill: .03, gift: 15, full: 9, puffs: 3 };
 export class Sky {
   // notes: ноты песни, bpm: темп, herd: стайки по местам, box: спички в коробке.
-  constructor({ notes, bpm, herd, box, H = 520, seed = 1, mods = {} }) {
-    Object.assign(this, { notes, H, box, seed: seed >>> 0 || 1, mods, t: 0, id: 0, n: 0, due: 0, left: 0, e8: 30 / bpm });
+  constructor({ notes, bpm, herd, box, H = 520, seed = 1, mods = {}, gift = RULES.gift }) {
+    Object.assign(this, { notes, H, box, gift, seed: seed >>> 0 || 1, mods, t: 0, id: 0, n: 0, due: 0, left: 0, e8: 30 / bpm });
     Object.assign(this, { chain: 0, best: 0, total: 0, thrown: 0, puffs: RULES.puffs + (mods.puffs || 0), phase: 'play', lamps: [], lit: [], fires: [], flights: [], ev: [] });
     // На коротком экране небо меньше, и фонариков в нём меньше, иначе там было бы легче.
     let spare = Math.round(herd.filter(k => k === 'lamp').length * Math.max(0, 1 - H / 560)); herd = herd.filter(k => k !== 'lamp' || spare-- <= 0);
@@ -121,7 +121,7 @@ export class Sky {
     this.lamps.splice(this.lamps.indexOf(o), 1); this.chain++; this.total++; this.best = Math.max(this.best, this.chain);
     this.emit('pop', { at, o, note: fill ? this.notes[(this.n || 1) - 1] : note, n: fill ? -1 : this.n, chain: this.chain, fill });
     this.burst(o, b);
-    if (this.phase === 'play' && this.chain % RULES.gift === 0 && this.box < RULES.full) { this.box++; this.emit('gift', { x: o.x, y: o.y }); }
+    if (this.phase === 'play' && this.chain % this.gift === 0 && this.box < RULES.full) { this.box++; this.emit('gift', { x: o.x, y: o.y }); }
     if (fill) return;
     this.n++; this.sub = 0; const step = Math.min(1, note.d); this.left = note.d - step; this.due = at + step * this.e8;
     if (this.n === this.notes.length) { this.phase = 'won'; this.emit('won', { box: this.box, thrown: this.thrown }); }

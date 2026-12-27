@@ -1,10 +1,12 @@
 // Гастроли: одна партия. Песни идут подряд, после каждой в небо зовут нового зверя, спички переходят дальше.
 import { SONGS } from './songs.js';
-import { PAPER } from './paper.js';
+import { PAPER } from './paper2.js';
 
-export const WANT = [20, 26, 34, 44, 56, 70, 86], STOPS = WANT.length, BOX = { start: 5, plus: 2, full: 9 };
+export const WANT = [20, 26, 33, 44, 60, 80, 104], STOPS = WANT.length, BOX = { start: 5, plus: 2, full: 9 };
 // Семь песен это концерт. Кто спел все, играет на бис, пока хватает спичек.
-export const want = stop => WANT[stop] ?? WANT.at(-1) + (stop - STOPS + 1) * 16;
+export const want = stop => WANT[stop] ?? WANT.at(-1) + (stop - STOPS + 1) * 20;
+// Цепь такой длины возвращает спичку. К концу концерта она всё длиннее.
+export const gift = stop => 15 + 3 * Math.max(0, stop - 2);
 const EXTRA = ['pack', 'tar', 'powder', 'breeze'];
 const has = k => k === 'dragon' ? PAPER.dragonHead : PAPER[k];
 export const beasts = () => ['fish', 'crane', 'rabbit', 'jelly', 'star', 'hedgehog', 'bee', 'cat', 'doll', 'whale', 'dragon'].filter(has);
