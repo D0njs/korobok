@@ -43,7 +43,12 @@ export function game(bot, opt) {
   if (s.phase === 'won') chains.push(s.chain);
   return { won: s.phase === 'won', used: s.thrown, chains, t: s.t, gifts, left: s.box, n: s.n };
 }
-if (process.argv[1]?.endsWith('bots.mjs') && process.argv[2] !== 'tour') {
+// Песня дня: сколько фонариков зажигают боты. node tests/bots.mjs daily [дней] [бот]
+if (process.argv[1]?.endsWith('bots.mjs') && process.argv[2] === 'daily') {
+  const N = +process.argv[3] || 22, bot = process.argv[4] || 'eye', l = Array.from({ length: N }, (_, i) => { const run = Tour.daily(20800 + i), song = SONGS[run.songs[0]], g = game(bot, { notes: piece(song, 999), bpm: song.bpm, herd: run.herd, box: run.box, seed: run.seed, H: 560, gift: Infinity }); return [g.chains.reduce((a, b) => a + b, 0), g.t]; }), s = l.map(x => x[0]).sort((a, b) => a - b);
+  console.log('песня дня', bot.padEnd(7), 'фонариков: худший', s[0], 'середина', s[N / 2 | 0], 'лучший', s.at(-1), 'секунд', (l.reduce((a, x) => a + x[1], 0) / N).toFixed(0));
+}
+if (process.argv[1]?.endsWith('bots.mjs') && !['tour', 'daily'].includes(process.argv[2])) {
   const [games = 60, want = 26, box = 5, herd = 'lamp,lamp,lamp,lamp,lamp,lamp,lamp'] = process.argv.slice(2), song = SONGS.jingle;
   for (const bot of ['random', 'eye', 'timer', 'oracle']) {
     const N = bot === 'oracle' ? Math.min(6, +games) : +games, r = Array.from({ length: N }, (_, i) => game(bot, { notes: piece(song, +want), bpm: song.bpm, herd: herd.split(','), box: +box, seed: i * 7919 + 13 }));
@@ -58,7 +63,7 @@ export function tour(bot, seed, log) {
     const song = SONGS[run.songs[run.stop % run.songs.length]], g = game(bot, { notes: piece(song, Tour.want(run.stop)), bpm: song.bpm, herd: run.herd, box: run.box, seed: run.seed + run.stop * 101, mods: run.mods, H: +process.env.H || 560, gift: Tour.gift(run.stop) });
     t += g.t; log?.push({ stop: run.stop, won: g.won, used: g.used, left: g.left, best: Math.max(0, ...g.chains), t: g.t, box: run.box });
     if (!g.won) return { stop: run.stop, t }; if (run.stop + 1 >= (+process.env.STOPS || Tour.STOPS)) return { stop: run.stop + 1, t };
-    Tour.next(run, g.left, {}); Tour.take(run, Tour.offers(run)[r() * 3 | 0]);
+    Tour.next(run, g.left, { one: g.used === 1 }); run.last.offers = Tour.offers(run, +(process.env.NOTES ?? 1e9)); do Tour.take(run, run.last.offers[r() * run.last.offers.length | 0]); while (run.last);
   }
 }
 if (process.argv[1]?.endsWith('bots.mjs') && process.argv[2] === 'tour') {

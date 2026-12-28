@@ -88,7 +88,7 @@ export class Stage {
     for (const o of sky.lamps) {
       const x = x0 + o.x, y = y0 + o.y, look = this.look(o), sz = SIZE[look.name] * o.size, lit = o.state ? 1 : 0, fl = 1 + .07 * Math.sin(t * 7 + o.id * 2.4) + .04 * Math.sin(t * 17 + o.id);
       const beat = o.state ? 1 + .1 * Math.sin((t * 30 + o.id)) : 1;
-      this.soft.add(x, y, sz * (lit ? 3.4 : 2.7), 0, ...look.a, (lit ? .5 : .16) * fl, 0, 0);
+      this.soft.add(x, y, sz * (lit ? 3 : 2.7), 0, ...look.a, (lit ? .27 : .16) * fl, 0, 0);
       this.sprites.add(x, y, sz * beat, o.a, look.cell % 8, look.cell / 8 | 0, look.flip, MODE[look.name] || 0, t * (PACE[look.name] || 2) + o.id * 1.7, fl * (1 - .28 * this.dark * (1 - lit)), lit * (.6 + .4 * Math.sin(t * 40 + o.id)), 0);
       if (lit && Math.random() < .7) this.mote(x, y + sz * .3, (Math.random() - .5) * 90, -30 - Math.random() * 70, 1.8, .4, [1.6, 1.1, .5]);
     }
@@ -103,7 +103,7 @@ export class Stage {
     this.fx = this.fx.filter(f => t - f.t0 < f.hold * 1.35 + .5);
     for (const f of this.fx) {
       const age = t - f.t0; this.booms.add(x0 + f.x, y0 + f.y, f.R, age, f.seed, f.kind, f.hold, f.row, ...f.a, ...f.b);
-      if (age < .3) { const k = 1 - age / .3; this.soft.add(x0 + f.x, y0 + f.y, f.R * (1 + age * 4), 0, .35 + f.a[0], .3 + f.a[1], .25 + f.a[2], k * k * .8, 0, 0); }
+      if (age < .3) { const k = 1 - age / .3; this.soft.add(x0 + f.x, y0 + f.y, f.R * (.9 + age * 3), 0, .12 + f.a[0], .1 + f.a[1], .08 + f.a[2], k * k * .5, 0, 0); }
     }
   }
   fly(dt) {

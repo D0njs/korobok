@@ -47,7 +47,7 @@ export const SPRITE = { vs: `layout(location=0) in vec2 a; layout(location=1) in
   }`,
   fs: `in vec2 v; in vec2 v_f; in vec2 v_p; out vec4 o; uniform sampler2D pic;
   void main() { vec4 c = texture(pic, v); float r = length(v_p), l = dot(c.rgb, vec3(.35, .45, .2)); c.rgb *= v_f.x * (.9 + .62 * l * l);
-    c.rgb += c.a * v_f.y * vec3(1.1, .62, .22) * (.3 + exp(-r * r * 3.)); o = c; }` };
+    c.rgb += c.a * v_f.y * c.rgb * vec3(.75, .5, .3) * (.35 + exp(-r * r * 3.)); o = c; }` };
 
 // Мягкие пятна: свет (w = 0), искра с ядром (1), дым (2). Прибавление и обычное наложение уживаются в одной пачке.
 export const SOFT = { vs: `layout(location=0) in vec2 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c; layout(location=3) in vec2 e; ${CLIP} out vec2 v; out vec4 v_c; out float v_k; out float v_s;

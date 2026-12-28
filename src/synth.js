@@ -38,11 +38,11 @@ export const VOICES = {
   jelly: (sr, f) => { const o = ring(buf(sr, 2.6), sr, f, [[1, .55, 1.3], [1.002, .25, 1.4], [4, .12, 3.4], [10, .03, 9]]); for (let i = 0; i < o.length; i++) o[i] *= .8 + .2 * Math.sin(TAU * 5.5 * i / sr); return soft(o, sr, .012); },
   star: (sr, f) => click(ring(buf(sr, 1.6), sr, f, [[1, .45, 2.8], [2.76, .24, 5], [5.4, .13, 9], [8.93, .06, 16]]), sr, .06),
   hedgehog: (sr, f) => click(ring(buf(sr, .5), sr, f, [[1, .7, 13], [3, .3, 20], [6.1, .12, 34]]), sr, .2, 5),
-  bee: (sr, f) => soft(wave(sr, .32, f, (h, t) => .3 / h * env(t, .01, .14, .06), { vib: .012, det: [0, .006] }), sr, .004),
+  bee: (sr, f) => soft(wave(sr, .32, f, (h, t) => .3 / h * env(t, .01, .14, .06), { vib: .012, det: [-.003, .003] }), sr, .004),
   cat: (sr, f) => soft(wave(sr, .72, f, (h, t, q) => { const k = Math.min(1, t / .42), a = 380 + 620 * Math.sin(k * Math.PI * .8), b = 2300 - 1300 * k; return .55 * env(t, .06, .42, .11) * (Math.exp(-(((q - a) / 260) ** 2)) + .55 * Math.exp(-(((q - b) / 420) ** 2)) + .05 / h); }, { vib: .008, bend: t => -.05 * Math.exp(-t * 14) - .05 * Math.max(0, t - .45) }), sr, .02),
   doll: (sr, f) => { const o = buf(sr, 1.1), one = ring(buf(sr, .5), sr, f, Array.from({ length: 9 }, (_, i) => [i + 1, .5 / (i + 1) ** .95, 5 + i * 2])); [0, .085, .17, .255].forEach((t, k) => { const at = t * sr | 0; for (let i = 0; i < one.length && at + i < o.length; i++) o[at + i] += one[i] * (1 - k * .17); }); return soft(o, sr, .001); },
   whale: (sr, f) => soft(wave(sr, 1.5, f / 2, (h, t) => .55 / h ** 1.5 * env(t, .09, .7, .28) * (h < 2 + 9 * Math.min(1, t * 5) ? 1 : 0), { vib: .004, det: [0, .003] }), sr, .03),
-  dragon: (sr, f) => soft(wave(sr, .62, f, (h, t) => .42 / h ** .9 * env(t, .025, .3, .1) * (h < 3 + 13 * Math.min(1, t * 14) ? 1 : 0), { vib: .003, det: [0, .004] }), sr, .008),
+  dragon: (sr, f) => soft(wave(sr, .62, f, (h, t) => .42 / h ** .9 * env(t, .025, .3, .1) * (h < 3 + 13 * Math.min(1, t * 14) ? 1 : 0), { vib: .003, det: [-.002, .002] }), sr, .008),
   bass: (sr, f) => soft(ring(buf(sr, .9), sr, f, [[1, .85, 3.4], [2, .32, 6], [3, .12, 9], [4, .05, 14]]), sr, .004),
   pluck: (sr, f) => soft(ring(buf(sr, .6), sr, f, Array.from({ length: 7 }, (_, i) => [i + 1, .5 / (i + 1) ** 1.6, 6 + i * 2.5])), sr, .003),
   strings: (sr, f) => soft(wave(sr, 1.7, f, (h, t, q) => .2 / h * env(t, .14, 1, .3) * Math.exp(-q / 2600), { vib: .004, det: [-.004, 0, .005] }), sr, .02),
@@ -71,4 +71,6 @@ export const NOISES = {
   // Хлопки толпы на том берегу
   cheer: sr => { const o = buf(sr, 3.4); for (let k = 0; k < 520; k++) { const u = Math.abs(noise()), at = u * 3.1 * sr | 0, g = 1.1 * Math.min(1, u * 5) * (1 - u) ** .7 * (.4 + Math.abs(noise())); for (let i = 0; i < 420 && at + i < o.length; i++) o[at + i] += noise() * g * Math.exp(-i / 70); } return pass(pass(o, sr, 700, true), sr, 3400); },
 };
+// Звук по имени: 'lamp:72' это голос на ноте 72, 'boom0' это шум.
+export const synth = (key, sr) => { const [v, m] = key.split(':'); return m ? VOICES[v](sr, hz(+m)) : NOISES[v](sr); };
 export function echo(sr, s = 2.1) { return [0, 1].map(() => { const o = hiss(sr, s, t => Math.exp(-t * 3.1) * Math.min(1, t * 90)); return pass(o, sr, 3600); }); }

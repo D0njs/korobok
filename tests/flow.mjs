@@ -1,0 +1,36 @@
+// Весь путь игрока по экранам: победа, карточки, пауза, поражение, концерт, альбом, песня дня, «Поделиться».
+// node tests/flow.mjs [ширина] [высота] [порт] [имя]   или URL=... для живого сайта
+import { writeFileSync } from 'node:fs';
+import { open } from './play.mjs';
+const [w = 390, h = 844, port = 8160, tag = 'flow'] = process.argv.slice(2);
+const g = await open(+w, +h, +port, () => { window.shared = []; navigator.canShare = () => true; navigator.share = async d => { shared.push(d); }; }), { page } = g; let bad = 0, n = 0;
+const ok = (name, yes, got = '') => { n++; if (!yes) { bad++; console.log('  НЕТ:', name, got); } };
+const st = () => page.evaluate(() => { const k = korobok, e = document.getElementById('screen'); return { mode: k.mode, stop: k.run.stop, day: k.run.day, box: k.sky.box, herd: k.run.herd.length, of: k.sky.notes.length, live: !!k.sound.live, cls: e.className, txt: e.innerText.replace(/\n+/g, ' | '), cards: e.querySelectorAll('.card').length, runs: k.save.runs, notes: k.save.notes }; });
+const wait = m => page.waitForFunction(m => korobok.mode === m, m, { timeout: 9000 }), nap = t => page.waitForTimeout(t), tap = (s, i = 0) => page.locator(s).nth(i).tap();
+const boot = async () => { await page.reload(); await page.waitForFunction(() => window.korobok?.sky); await nap(700); };
+const win = async (thrown = 5) => { await page.evaluate(t => { const k = korobok; k.sound.wake(); k.mode = 'play'; k.hud.close(); const s = k.sky; for (let i = 0; i < 90; i++) s.step(); s.ev.length = 0; s.n = s.notes.length - 1; s.thrown = t; s.light(s.lamps.find(q => !q.state)); }, thrown); await wait('won'); await nap(500); };
+const lose = async () => { await page.evaluate(() => { const k = korobok; k.mode = 'play'; k.hud.close(); k.sky.box = 0; k.sky.phase = 'lost'; k.sky.emit('lost'); }); await wait('lost'); await nap(500); };
+let s;
+await page.waitForFunction(() => window.korobok?.sky); s = await st(); ok('новичку показывают только заставку', s.mode === 'title' && !s.txt.includes('Альбом'), s.txt);
+await win(1); s = await st(); ok('одной спичкой: три карточки и музыка', s.cards === 3 && s.live && s.txt.includes('два подарка'), s); await g.shot(tag + '-one');
+await tap('.card'); await nap(300); s = await st(); ok('второй подарок из двух оставшихся', s.cards === 2 && s.mode === 'won' && s.txt.includes('второй'), s);
+await boot(); s = await st(); ok('после перезагрузки второй подарок на месте', s.cards === 2 && s.txt.includes('второй'), s);
+await tap('.card'); await nap(300); s = await st(); ok('вторая песня пошла, старая музыка молчит', s.mode === 'play' && s.stop === 1 && !s.live && s.cls === '', s);
+await tap('#pause'); await nap(300); s = await st(); ok('пауза', s.mode === 'pause' && s.txt.includes('Пауза'), s); await g.shot(tag + '-pause');
+await tap('.row'); ok('музыка выключается', await page.evaluate(() => korobok.save.set.music === 0)); await tap('.row'); ok('и включается', await page.evaluate(() => korobok.save.set.music === 1));
+await tap('.big'); await nap(200); ok('игра продолжается', (await st()).mode === 'play');
+await boot(); s = await st(); ok('гастроли ждут на заставке, альбом открыт', s.mode === 'title' && s.stop === 1 && s.txt.includes('Песня 2') && s.txt.includes('Альбом'), s); await g.shot(tag + '-title');
+await page.evaluate(() => { korobok.save.notes = 150; }); await lose(); s = await st(); ok('поражение: до ёжика 50 нот', s.txt.includes('Спички кончились'), s.txt); await g.shot(tag + '-lose');
+await tap('.links .quiet'); await nap(900); s = await st(); ok('альбом: 22 открытки и 11 зверей', s.mode === 'album' && await page.locator('.tile').count() === 22 && await page.locator('.zoo > div').count() === 11, s); await g.shot(tag + '-album');
+await tap('.tile.shut'); await nap(200); ok('закрытая открытка молчит', !(await st()).live); await page.evaluate(() => document.getElementById('screen').scrollTo(0, 0)); await tap('.tile'); await nap(300); s = await st(); ok('открытка играет песню', s.live, s);
+await page.evaluate(() => document.getElementById('screen').scrollTo(0, 99999)); await nap(300); ok('альбом листается', await page.evaluate(() => document.getElementById('screen').scrollTop > 200)); await g.shot(tag + '-album2');
+await tap('.close'); await nap(400); s = await st(); ok('из альбома на заставку, музыка молчит', s.mode === 'title' && !s.live && s.stop === 0, s);
+ok('точка у песни дня', await page.locator('.pills .fresh').count() === 1); await tap('.pills button'); await nap(1200); s = await st(); ok('песня дня: три спички', s.day > 0 && s.box === 3 && s.mode === 'play', s); await g.shot(tag + '-day');
+await page.evaluate(() => { korobok.sky.total = 57; }); await lose(); s = await st(); ok('итог дня', s.txt.includes('57') && s.txt.includes('Дней подряд: 1'), s.txt); await g.shot(tag + '-dayend');
+await tap('.big'); await nap(900); const pic = await page.evaluate(async () => { const d = shared[0]; if (!d) return null; const b = new Uint8Array(await d.files[0].arrayBuffer()); let t = ''; for (const x of b) t += String.fromCharCode(x); return { text: d.text, pic: btoa(t) }; }); ok('открытка для друзей', pic?.pic.length > 40000 && pic.text.includes('57'), pic?.text); if (pic) writeFileSync(`shots/${tag}-share.jpg`, Buffer.from(pic.pic, 'base64'));
+await tap('.links .quiet'); await nap(400); s = await st(); ok('с итога на гастроли', s.mode === 'title' && !s.day, s); ok('точка погасла', await page.locator('.pills .fresh').count() === 0);
+await tap('.pills button'); await nap(300); s = await st(); ok('вторая попытка показывает итог', s.mode === 'lost' && s.txt.includes('57'), s.txt); await tap('.links .quiet'); await nap(300);
+await page.evaluate(() => { korobok.run.stop = 6; korobok.play(); }); await win(); s = await st(); ok('концерт', s.txt.includes('Все песни спеты'), s.txt); await g.shot(tag + '-gala');
+await page.evaluate(() => { korobok.save.notes = 360; }); await tap('.big'); await nap(400); s = await st(); ok('на бис: новичок пчёлы с лентой', s.txt.includes('Пчёлы') && await page.locator('.card[data-new]').count() > 0, s); await g.shot(tag + '-new');
+await tap('.card', 1); await nap(300); s = await st(); ok('восьмая песня', s.stop === 7 && s.mode === 'play' && s.of > 110, s);
+ok('ошибок в консоли нет', !g.errors.length, g.errors.slice(0, 3)); console.log(`${tag}: проверок ${n}, мимо ${bad}`); await g.close(); process.exitCode = bad ? 1 : 0;
