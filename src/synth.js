@@ -49,6 +49,8 @@ export const VOICES = {
   brass: (sr, f) => soft(wave(sr, .8, f, (h, t) => .34 / h ** .8 * env(t, .03, .4, .13) * (h < 2 + 12 * Math.min(1, t * 9) ? 1 : 0), { det: [0, .005] }), sr, .01),
 };
 
+VOICES.gold = VOICES.star;
+
 const pass = (o, sr, f, high) => { let y = 0; const k = 1 - Math.exp(-TAU * f / sr); for (let i = 0; i < o.length; i++) { y += k * (o[i] - y); o[i] = high ? o[i] - y : y; } return o; };
 const hiss = (sr, s, e) => { const o = buf(sr, s); for (let i = 0; i < o.length; i++) o[i] = noise() * e(i / sr); return o; };
 const mix = (a, b, k = 1) => { for (let i = 0; i < Math.min(a.length, b.length); i++) a[i] += b[i] * k; return a; };

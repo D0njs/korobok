@@ -49,16 +49,19 @@ export class Sky {
     for (const f of this.flights) if (!f.done && t >= f.t0 + f.dur) { f.done = true; this.fire(f.x1, f.y1, FLARE + (this.mods.flare || 0), 1.1, { match: true }); this.emit('flare', { x: f.x1, y: f.y1 }); }
     this.flights = this.flights.filter(f => !f.done);
     this.burn(dt); this.play();
-    if (this.phase === 'play' && !this.lit.length && !this.fires.length && !this.flights.length && this.busy) {
-      this.busy = false;
-      if (!this.chain) { this.box++; this.emit('miss'); }
-      else { this.emit('end', { chain: this.chain }); this.chain = 0; }
+    if (this.phase === 'play' && !this.lit.length && !this.fires.length && !this.flights.length) {
+      if (this.busy) {
+        this.busy = false;
+        if (!this.chain) { this.box++; this.emit('miss'); }
+        else { this.emit('end', { chain: this.chain }); this.chain = 0; }
+      }
       if (!this.box) { this.phase = 'lost'; this.emit('lost'); }
     } else if (this.fires.length || this.flights.length) this.busy = true;
   }
 
   fill(dt) {
     for (const s of this.slots) {
+      if (s.g && s.kind === 'gold') continue;
       if (s.g && this.lamps.filter(o => o.g === s.g).length > s.g.n / 4) continue;
       if (s.g) { s.g = null; s.wait = this.rnd() * .8 + .3; }
       if ((s.wait -= dt * (this.chain ? RULES.refill * (this.mods.refill || 1) : 1)) > 0 || this.lamps.length > 110 || this.phase !== 'play') continue;
@@ -67,7 +70,7 @@ export class Sky {
     }
   }
   move(dt) {
-    if (this.chain) dt *= RULES.calm;   // пока горит цепь, остальное небо почти замирает
+    if (this.chain) dt *= RULES.calm + (this.mods.calm || 0);   // пока горит цепь, остальное небо почти замирает
     const seen = new Set(), H = this.H, cats = this.lamps.filter(o => o.kind === 'cat' && !o.state);
     for (const o of this.lamps) {
       if (o.state) continue;   // зажжённый висит на месте и ждёт своей ноты
@@ -121,7 +124,7 @@ export class Sky {
     this.lamps.splice(this.lamps.indexOf(o), 1); this.chain++; this.total++; this.best = Math.max(this.best, this.chain);
     this.emit('pop', { at, o, note: fill ? this.notes[(this.n || 1) - 1] : note, n: fill ? -1 : this.n, chain: this.chain, fill });
     this.burst(o, b);
-    if (this.phase === 'play' && this.chain % this.gift === 0 && this.box < RULES.full) { this.box++; this.emit('gift', { x: o.x, y: o.y }); }
+    if (this.phase === 'play' && (o.kind === 'gold' || this.chain % this.gift === 0 && this.box < RULES.full)) { this.box++; this.emit('gift', { x: o.x, y: o.y }); }
     if (fill) return;
     this.n++; this.sub = 0; const step = Math.min(1, note.d); this.left = note.d - step; this.due = at + step * this.e8;
     if (this.n === this.notes.length) { this.phase = 'won'; this.emit('won', { box: this.box, thrown: this.thrown }); }

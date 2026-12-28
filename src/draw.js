@@ -10,7 +10,7 @@ const grid = (nx, ny) => { const m = []; for (let j = 0; j < ny; j++) for (let i
 const tail = () => { const m = []; for (let j = 0; j < S.TAIL; j++) m.push(j, -1, j, 1); const e = S.TAIL - 1; m.push(e, 1, 100, -1, 100, -1, 101, -1, 100, 1, 101, 1); return m; };
 const MODE = { fish: 1, whale: 1, crane: 2, bee: 2, jelly: 3, dragonHead: 0, dragonTail: 1 };
 const PACE = { fish: 9, whale: 2, crane: 6, bee: 26, jelly: 3 };
-export const SIZE = { lamp: 25, fish: 25, crane: 32, rabbit: 25, jelly: 27, star: 25, hedgehog: 24, bee: 13, cat: 29, doll: 29, whale: 56, dragonHead: 27, dragonBody: 19, dragonTail: 22 };
+export const SIZE = { lamp: 25, gold: 32, fish: 25, crane: 32, rabbit: 25, jelly: 27, star: 25, hedgehog: 24, bee: 13, cat: 29, doll: 29, whale: 56, dragonHead: 27, dragonBody: 19, dragonTail: 22 };
 
 export class Stage {
   constructor(canvas, title) {
@@ -90,13 +90,14 @@ export class Stage {
       const beat = o.state ? 1 + .1 * Math.sin((t * 30 + o.id)) : 1;
       this.soft.add(x, y, sz * (lit ? 3 : 2.7), 0, ...look.a, (lit ? .27 : .16) * fl, 0, 0);
       this.sprites.add(x, y, sz * beat, o.a, look.cell % 8, look.cell / 8 | 0, look.flip, MODE[look.name] || 0, t * (PACE[look.name] || 2) + o.id * 1.7, fl * (1 - .28 * this.dark * (1 - lit)), lit * (.6 + .4 * Math.sin(t * 40 + o.id)), 0);
+      if (o.kind === 'gold') { this.soft.add(x, y, sz * (3.4 + .5 * Math.sin(t * 3)), 0, 1.2, .85, .3, .3, 0, 0); if (Math.random() < .22) { const a = Math.random() * 6.283; this.mote(x + Math.cos(a) * sz, y + Math.sin(a) * sz, Math.cos(a) * 12, Math.sin(a) * 12, 2, .8, [1.7, 1.35, .6], { g: 10 }); } }
       if (lit && Math.random() < .7) this.mote(x, y + sz * .3, (Math.random() - .5) * 90, -30 - Math.random() * 70, 1.8, .4, [1.6, 1.1, .5]);
     }
   }
   // Облик зверя: клетка атласа, цвета салюта, строка контура.
   look(o) {
     const name = o.kind === 'dragon' ? o.i === 0 ? 'dragonHead' : o.i === o.g.n - 1 ? 'dragonTail' : 'dragonBody' : o.kind, v = o.v % 4, c = this.cells[name] || this.cells.lamp, col = c.colors[v];
-    return { name, cell: c.at + v, a: col[0], b: col[1], flip: o.g.dir < 0 && BEASTS[o.kind].way !== 'float' && o.kind !== 'lamp' ? -1 : 1, row: this.rows[name] ?? -1 };
+    return { name, cell: c.at + v, a: col[0], b: col[1], flip: o.g.dir < 0 && BEASTS[o.kind].way !== 'float' && BEASTS[o.kind].way !== 'string' ? -1 : 1, row: this.rows[name] ?? -1 };
   }
   salute() {
     const { x0, y0, t } = this;

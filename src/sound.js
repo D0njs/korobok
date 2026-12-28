@@ -1,9 +1,9 @@
 // Оркестр. Нота мелодии звучит голосом того зверя, который взорвался; чем длиннее цепь, тем больше музыкантов.
 import { NOISES, echo, synth } from './synth.js';
 
-const HIGH = { lamp: 0, fish: 0, crane: 0, rabbit: 0, jelly: 0, star: 0, hedgehog: 0, bee: 0, cat: -12, doll: 0, whale: 0, dragon: -12 };
+const HIGH = { lamp: 0, gold: 12, fish: 0, crane: 0, rabbit: 0, jelly: 0, star: 0, hedgehog: 0, bee: 0, cat: -12, doll: 0, whale: 0, dragon: -12 };
 // Выровнено по слуху: tests/sound.mjs voices.
-const LOUD = { lamp: .58, fish: .58, crane: .55, rabbit: .8, jelly: .56, star: .72, hedgehog: 1, bee: .5, cat: .46, doll: .66, whale: .46, dragon: .32 };
+const LOUD = { lamp: .58, gold: .72, fish: .58, crane: .55, rabbit: .8, jelly: .56, star: .72, hedgehog: 1, bee: .5, cat: .46, doll: .66, whale: .46, dragon: .32 };
 
 // На этих взрывах цепи вступают: контрабас, гитара, барабаны, скрипки, трубы, весь оркестр.
 export const BAND = [3, 7, 12, 18, 25, 35];

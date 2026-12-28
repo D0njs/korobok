@@ -37,6 +37,13 @@ function herdIn(s) {
   if (best) { s.pw = 0; s.puff(...best); }
 }
 BOTS.wind = s => { BOTS.timer(s); herdIn(s); };
+// Живой игрок: бросает в самую густую кучу, ветром гонит к огню ближайший фонарик, не считая, и слегка мажет.
+BOTS.human = s => {
+  BOTS.eye(s); if (!s.puffs || !s.chain || s.lit.length > 4 || (s.pw = (s.pw || 0) + 1) < 55) return;
+  const hot = [...s.lit, ...s.fires.filter(f => !f.to)], cold = s.lamps.filter(o => !o.state && o.y < s.H - 5); if (!hot.length || !cold.length) return;
+  let d = 1e9, a, b; for (const f of hot) for (const o of cold) { const q = Math.hypot(f.x - o.x, f.y - o.y); if (q > 50 && q < d) { d = q; a = o; b = f; } } if (d > 170) return;
+  s.pw = 0; const w = Math.atan2(b.y - a.y, b.x - a.x) + (s.rnd() - .5) * .9, x = a.x + (s.rnd() - .5) * 50 - Math.cos(w) * 45, y = a.y + (s.rnd() - .5) * 50 - Math.sin(w) * 45; s.puff(x, y, Math.cos(w) * 90, Math.sin(w) * 90);
+};
 export function game(bot, opt) {
   const s = new Sky(opt), chains = []; let gifts = 0;
   for (let i = 0; i < 60 * 240 && s.phase === 'play'; i++) { BOTS[bot](s); s.step(); for (const e of s.ev) { if (e.type === 'end') chains.push(e.chain); if (e.type === 'gift') gifts++; } s.ev.length = 0; }
@@ -45,7 +52,7 @@ export function game(bot, opt) {
 }
 // Песня дня: сколько фонариков зажигают боты. node tests/bots.mjs daily [дней] [бот]
 if (process.argv[1]?.endsWith('bots.mjs') && process.argv[2] === 'daily') {
-  const N = +process.argv[3] || 22, bot = process.argv[4] || 'eye', l = Array.from({ length: N }, (_, i) => { const run = Tour.daily(20800 + i), song = SONGS[run.songs[0]], g = game(bot, { notes: piece(song, 999), bpm: song.bpm, herd: run.herd, box: run.box, seed: run.seed, H: 560, gift: Infinity }); return [g.chains.reduce((a, b) => a + b, 0), g.t]; }), s = l.map(x => x[0]).sort((a, b) => a - b);
+  const N = +process.argv[3] || 22, bot = process.argv[4] || 'eye', l = Array.from({ length: N }, (_, i) => { const run = Tour.daily(20800 + i), song = SONGS[run.songs[0]], g = game(bot, { notes: piece(song, 999), bpm: song.bpm, herd: Tour.herd(run), box: run.box, seed: run.seed, H: 560, gift: Infinity }); return [g.chains.reduce((a, b) => a + b, 0), g.t]; }), s = l.map(x => x[0]).sort((a, b) => a - b);
   console.log('песня дня', bot.padEnd(7), 'фонариков: худший', s[0], 'середина', s[N / 2 | 0], 'лучший', s.at(-1), 'секунд', (l.reduce((a, x) => a + x[1], 0) / N).toFixed(0));
 }
 if (process.argv[1]?.endsWith('bots.mjs') && !['tour', 'daily'].includes(process.argv[2])) {
@@ -58,9 +65,9 @@ if (process.argv[1]?.endsWith('bots.mjs') && !['tour', 'daily'].includes(process
 }
 // Целые гастроли без экрана: докуда доходит игрок. node tests/bots.mjs tour [партий] [бот]
 export function tour(bot, seed, log) {
-  const run = Tour.begin(seed); if (process.env.LAMPS) run.herd.length = +process.env.LAMPS; const r = Tour.dice(seed + 99); let t = 0;
+  const run = Tour.begin(seed, false, +process.env.HEAT || 0); if (process.env.LAMPS) run.herd.length = +process.env.LAMPS; const r = Tour.dice(seed + 99); let t = 0;
   for (;;) {
-    const song = SONGS[run.songs[run.stop % run.songs.length]], g = game(bot, { notes: piece(song, Tour.want(run.stop)), bpm: song.bpm, herd: run.herd, box: run.box, seed: run.seed + run.stop * 101, mods: run.mods, H: +process.env.H || 560, gift: Tour.gift(run.stop) });
+    const song = SONGS[run.songs[run.stop % run.songs.length]], g = game(bot, { notes: piece(song, Tour.want(run)), bpm: song.bpm, herd: Tour.herd(run), box: run.box, seed: run.seed + run.stop * 101, mods: run.mods, H: +process.env.H || 560, gift: Tour.gift(run) });
     t += g.t; log?.push({ stop: run.stop, won: g.won, used: g.used, left: g.left, best: Math.max(0, ...g.chains), t: g.t, box: run.box });
     if (!g.won) return { stop: run.stop, t }; if (run.stop + 1 >= (+process.env.STOPS || Tour.STOPS)) return { stop: run.stop + 1, t };
     Tour.next(run, g.left, { one: g.used === 1 }); run.last.offers = Tour.offers(run, +(process.env.NOTES ?? 1e9)); do Tour.take(run, run.last.offers[r() * run.last.offers.length | 0]); while (run.last);

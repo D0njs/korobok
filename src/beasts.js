@@ -3,6 +3,7 @@
 export const W = 390;
 export const BEASTS = {
   lamp:     { n: 1, r: 17, R: 46, hold: .9, way: 'string' },
+  gold:     { n: 1, r: 18, R: 52, hold: 1.0, way: 'string' },   // один на песню, возвращает спичку
   fish:     { n: 6, r: 16, R: 56, hold: 1.0, way: 'school' },
   crane:    { n: 3, r: 18, R: 26, hold: 1.4, way: 'vee', burst: 'fly' },
   rabbit:   { n: 3, r: 17, R: 50, hold: .9, way: 'hop', burst: 'hop' },

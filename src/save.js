@@ -1,6 +1,7 @@
 // Память телефона. Битые или чужие данные не ломают игру: каждое поле проверяется.
 const KEY = 'korobok3';   // 1 и 2 были другие игры
-const fresh = () => ({ v: 1, seen: {}, beasts: ['lamp'], songs: {}, wins: 0, runs: 0, best: 0, far: 0, notes: 0, heat: 0, run: null, daily: { day: 0, score: 0, top: 0, streak: 0 }, set: { music: 1, sfx: 1, buzz: true, lang: '' } });
+const fresh = () => ({ v: 1, seen: {}, beasts: ['lamp'], songs: {}, wins: 0, runs: 0, best: 0, far: 0, notes: 0, heat: 0, tour: 0, run: null,   // heat: сколько гастролей пройдено, tour: какие выбраны
+    daily: { day: 0, score: 0, top: 0, streak: 0 }, set: { music: 1, sfx: 1, buzz: true, lang: '' } });
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 export function load() {
   const s = fresh(); let got = null;

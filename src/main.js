@@ -22,7 +22,7 @@ if (!stage.gl) { $('screen').className = 'open lose'; $('screen').textContent = 
 
 let run, sky, song, mode = 'title', clock = 0, bump = 0, gifts = [], ring = null, last = 0, fin = 0, hintAt = 0;
 const buzz = n => { if (save.set.buzz) navigator.vibrate?.(n); };
-const hud = new Hud(stage, { pause: () => pause(), resume: () => resume(), restart: () => run.day ? home() : fresh(), home: () => home(), day: () => day(), album: () => { mode = 'album'; album(hud, save, { close: () => home(), listen: id => { sound.wake(); const s = SONGS[id]; sound.tune(parse(s).notes, s.bpm, { level: 4, vol: .6, bar: s.bar }); } }); }, share: data => { tick(0); return share(stage, data); },
+const hud = new Hud(stage, { pause: () => pause(), resume: () => resume(), restart: () => run.day ? home() : fresh(), home: () => home(), tour: n => { save.tour = n; save.run = null; home(); }, day: () => day(), album: () => { mode = 'album'; album(hud, save, { close: () => home(), listen: id => { sound.wake(); const s = SONGS[id]; sound.tune(parse(s).notes, s.bpm, { level: 4, vol: .6, bar: s.bar }); } }); }, share: data => { tick(0); return share(stage, data); },
   take: id => { sound.wake(); sound.fx('strike', { gain: .5 }); Tour.take(run, id); if (!save.beasts.includes(id)) save.beasts.push(id); store(save); if (run.last) cards(); else go(); }, set: (k, v) => { save.set[k] = v; store(save); sound.volume(save.set.music, save.set.sfx); }, more: () => cards(), lang: l => { save.set.lang = l; store(save); location.reload(); } });
 const hand = new Hand($('stage'), stage, {
   ready: () => (mode === 'title' || mode === 'play') && sky.phase === 'play' && (sky.box > 0 || sky.puffs > 0),
@@ -38,20 +38,21 @@ function fit() { const [a, b] = inset(); stage.resize(innerWidth, innerHeight, d
 
 // Новая песня: небо, город, гирлянда, звуки.
 function play() {
-  hud.close(); song = SONGS[name()]; const notes = piece(song, run.day ? 999 : Tour.want(run.stop));
-  if (!run.day) save.run = run; store(save); sound.hush(); sky = new Sky({ notes, bpm: song.bpm, herd: run.herd, box: run.box, H: stage.H, seed: run.seed + run.stop * 101, mods: run.mods, gift: run.day ? Infinity : Tour.gift(run.stop) }); sky.bar = song.bar; $('hud').classList.toggle('day', !!run.day);
-  if (stage.at !== song.city) stage.city(city(stage.at = song.city)); stage.on = 0; hud.song(notes); hud.chain(0); sound.prep(run.herd, parse(song).notes); hintAt = clock;
+  hud.close(); song = SONGS[name()]; const notes = piece(song, run.day ? 999 : Tour.want(run));
+  if (!run.day) save.run = run; store(save); sound.hush(); sky = new Sky({ notes, bpm: song.bpm, herd: Tour.herd(run), box: run.box, H: stage.H, seed: run.seed + run.stop * 101, mods: run.mods, gift: run.day ? Infinity : Tour.gift(run) }); sky.bar = song.bar; $('hud').classList.toggle('day', !!run.day);
+  if (stage.at !== song.city) stage.city(city(stage.at = song.city)); stage.on = 0; hud.song(notes); hud.chain(0); sound.prep(Tour.herd(run), parse(song).notes); hintAt = clock;
   if (run.stop === 1 && !save.seen.wind) hud.hint('blow');
+  if (run.stop === 2 && !save.seen.gold) hud.hint('gold');
 }
 const name = () => run.songs[run.stop % run.songs.length];
 function go() { play(); mode = 'play'; hud.place(CITIES[song.city].name, song.name); }
 function cards() { const l = run.last; l.offers ||= Tour.offers(run, save.notes, save.beasts); store(save); hud.win({ ...l, name: SONGS[l.id].name, place: CITIES[SONGS[l.id].city].name, fresh: id => Tour.OPEN[id] > 0 && !save.beasts.includes(id), stop: run.stop - 1, stops: Tour.STOPS }); }
-function begin() { save.runs++; run = Tour.begin(Date.now() % 1e9, save.runs === 1); }
+function begin() { save.runs++; save.tour = Math.max(0, Math.min(save.heat, Tour.HEAT.length - 1, save.tour)); run = Tour.begin(Date.now() % 1e9, save.runs === 1, save.tour); }
 function fresh() { begin(); go(); }
 // Заставка: незаконченные гастроли ждут там же, где их оставили.
 function home() {
   run = save.run; if (!(run?.stop >= 0 && run.songs?.length && run.songs.every(k => SONGS[k]) && run.herd.every(k => BEASTS[k]))) begin();
-  play(); if (run.last && SONGS[run.last.id]) { mode = 'won'; cards(); } else { mode = 'title'; hud.title({ far: save.far, stop: run.stop, stops: Tour.STOPS, more: Object.keys(save.songs).length > 0, day: save.daily.day !== Tour.today() }); }
+  play(); if (run.last && SONGS[run.last.id]) { mode = 'won'; cards(); } else { mode = 'title'; hud.title({ far: save.far, stop: run.stop, stops: Tour.STOPS, more: Object.keys(save.songs).length > 0, day: save.daily.day !== Tour.today(), heat: Math.min(save.heat, Tour.HEAT.length - 1), tour: run.heat || 0 }); }
 }
 // Песня дня: одна попытка в день, потом до завтра виден её итог.
 function day() { if (save.daily.day === Tour.today()) return dayEnd(); run = Tour.daily(Tour.today()); go(); hud.hint('day'); setTimeout(() => hud.key === 'day' && hud.hint(null), 4500); }
@@ -72,7 +73,7 @@ function events() {
     if (e.type === 'pop') { burst(e.o); stage.shake = Math.min(5, stage.shake + 1.1); sound.pop(e, sky, pan(e.o.x)); if (e.o.id % 2) buzz(6); if (sky.phase !== 'won' || !e.fill) hud.chain(run.day ? sky.total : e.chain, sky.box < RULES.full ? (e.chain % sky.gift || sky.gift) / sky.gift : 0); if (BAND.includes(e.chain)) hud.join(BAND.indexOf(e.chain)); stage.on = Math.min(1, sky.n / (run.day ? 60 : sky.notes.length)); save.notes++; }
     else if (e.type === 'flare') { stage.spray(stage.x0 + e.x, stage.y0 + e.y, 24, 200, [1.6, 1, .45]); stage.shake = 3; sound.fx('boom1', { gain: .35, rate: 1.4, pan: pan(e.x) }); }
     else if (e.type === 'lit') sound.fx('fuse', { gain: .25, pan: pan(e.o.x) });
-    else if (e.type === 'gift') { gifts.push({ x: stage.x0 + e.x, y: stage.y0 + e.y, t: 0 }); sound.voice('star', 84, sound.now + .05, .3); sound.voice('star', 91, sound.now + .13, .3); }
+    else if (e.type === 'gift') { save.seen.gold ||= run.stop > 1; if (hud.key === 'gold') hud.hint(null); gifts.push({ x: stage.x0 + e.x, y: stage.y0 + e.y, t: 0 }); sound.voice('star', 84, sound.now + .05, .3); sound.voice('star', 91, sound.now + .13, .3); }
     else if (e.type === 'miss') { sound.fx('tap', { gain: .5 }); }
     else if (e.type === 'end') { save.best = Math.max(save.best, e.chain); run.best = Math.max(run.best, e.chain); if (e.chain >= 12) sound.fx('cheer', { gain: Math.min(.9, e.chain / 40) }); setTimeout(() => { if (!sky.chain) hud.chain(run.day ? sky.total : 0); }, 900); if (!save.seen.goal && sky.phase === 'play') { save.seen.goal = 1; hud.hint('goal'); setTimeout(() => hud.key === 'goal' && hud.hint(null), 5200); } }
     else if (e.type === 'won') { mode = 'finale'; fin = 0; hud.hint(null); sound.finale(sky.notes.at(-1), sound.time(e.at, sky.t)); stage.on = 1; }
@@ -87,8 +88,8 @@ function ending(dt) {
   if (fin < 3.4 && (was / .11 | 0) !== (fin / .11 | 0)) { const o = sky.lamps.find(q => !q.state && q.y < sky.H); if (o) { sky.lamps.splice(sky.lamps.indexOf(o), 1); burst(o, 1.2); } else burst({ kind: 'lamp', size: 1.5 + Math.random(), v: Math.random() * 4 | 0, x: 40 + Math.random() * (W - 80), y: 40 + Math.random() * sky.H * .7, g: { dir: 1 }, id: 1 }, 1.2); sound.fx('boom' + (Math.random() * 3 | 0), { gain: .28, rate: .8 + Math.random() * .5, pan: Math.random() - .5 }); stage.shake = 2.5; }
   if (was < 3.1 && fin >= 3.1) {
     mode = 'won'; const id = name(), rec = save.songs[id] || (save.songs[id] = { done: 0, one: 0 }), one = sky.thrown === 1; rec.done++; rec.min = Math.min(rec.min || 99, sky.thrown); if (one) rec.one++; run.best = Math.max(run.best, sky.best); save.best = Math.max(save.best, sky.best); hud.chain(0);
-    Tour.next(run, sky.box, { id, one, used: sky.thrown, chain: sky.best }); save.far = Math.max(save.far, run.stop); if (run.stop === Tour.STOPS) save.wins++; store(save);
-    if (run.stop === Tour.STOPS) hud.gala({ chain: run.best, far: run.stop }); else cards();
+    Tour.next(run, sky.box, { id, one, used: sky.thrown, chain: sky.best }); save.far = Math.max(save.far, run.stop); const up = run.stop === Tour.STOPS && (run.heat || 0) >= save.heat && save.heat < Tour.HEAT.length - 1; if (run.stop === Tour.STOPS) save.wins++; if (up) save.tour = ++save.heat; store(save);
+    if (run.stop === Tour.STOPS) hud.gala({ chain: run.best, far: run.stop, heat: up && save.heat }); else cards();
     sound.tune(parse(song).notes, song.bpm, { level: 4, vol: .42, bar: song.bar, delay: .9 });
   }
 }
@@ -107,7 +108,7 @@ function tick(dt) {
   if ((mode === 'title' || mode === 'play' && !sky.thrown && clock - hintAt > 3.5 && run.stop === 0) && !v.match) hud.hint('swipe');
   const burning = sky.chain > 0 || sky.lit.length > 0;
   hud.garland(sky.n, clock, dt, burning); hud.puffs(hand.on.wind() && sky.phase === 'play' ? sky.puffs : 0);
-  stage.frame({ sky, links: mode === 'finale' || mode === 'won' ? [] : links(ring?.got), box: { n: sky.box - gifts.length - (v.match?.hand && v.match.lit ? 1 : 0), bump }, match: v.match, aim: v.aim, dark: burning || mode === 'finale' || mode === 'won' ? 1 : v.aim ? .35 : 0 }, dt);
+  stage.frame({ sky, links: mode === 'finale' || mode === 'won' ? [] : links(ring?.got), box: mode === 'won' ? null : { n: sky.box - gifts.length - (v.match?.hand && v.match.lit ? 1 : 0), bump }, match: v.match, aim: v.aim, dark: burning || mode === 'finale' || mode === 'won' ? 1 : v.aim ? .35 : 0 }, dt);
 }
 
 fit(); home(); addEventListener('resize', fit);

@@ -32,7 +32,12 @@ export class Hud {
   open(cls, ...kids) { this.screen.className = 'open ' + cls; this.screen.replaceChildren(...kids.filter(Boolean)); this.top.classList.toggle('back', cls !== 'title'); }
 
   stop(stop, stops) { return stop < stops ? tr('songN', { n: stop + 1, m: stops }) : tr('encoreN', { n: stop + 1 }); }
-  title({ far, stop, stops, more, day }) { this.open('title', h('h1', { text: tr('title') }), h('p', { text: tr('tagline') }), stop > 0 ? h('p.best', { text: this.stop(stop, stops) }) : far > 0 && h('p.best', { text: tr('far', { n: far }) }), more && h('div.pills', h('button' + (day ? '.fresh' : ''), { text: tr('daily'), onclick: () => this.on.day() }), h('button', { text: tr('album'), onclick: () => this.on.album() }))); }
+  title({ far, stop, stops, more, day, heat, tour }) { this.top.classList.toggle('known', heat > 0); this.open('title', h('h1', { text: tr('title') }), h('p', { text: tr('tagline') }), stop > 0 ? h('p.best', { text: this.stop(stop, stops) }) : far > 0 && h('p.best', { text: tr('far', { n: far }) }), heat > 0 && this.tour(tour, heat, stop), more && h('div.pills', h('button' + (day ? '.fresh' : ''), { text: tr('daily'), onclick: () => this.on.day() }), h('button', { text: tr('album'), onclick: () => this.on.album() }))); }
+  // Какие гастроли играть: стрелки видны, пока партия не начата.
+  tour(n, max, stop) {
+    const go = (d, text) => stop ? null : h('button', { text, disabled: n + d < 0 || n + d > max, 'aria-label': tr('tourN', { n: n + d + 1 }), onclick: () => this.on.tour(n + d) });
+    return h('div.tour', go(-1, '‹'), h('div', h('b', { text: tr('tourN', { n: n + 1 }) }), n > 0 && h('span', { text: tr('heat' + n) })), go(1, '›'));
+  }
   links(...keys) { return h('div.links', keys.map(k => h('button.quiet', { text: tr(k === 'day' ? 'daily' : k), onclick: () => this.on[k]() }))); }
   brag(data, cls = 'button.quiet') { const b = h(cls, { text: tr('share'), onclick: async () => { if (await this.on.share(data)) b.textContent = tr('copied'); } }); return b; }
   // Зверь, который ждёт в небе, или тень того, до кого осталось немного нот.
@@ -44,7 +49,7 @@ export class Hud {
     this.open('win', h('div.banner', h('small', { text: this.stop(stop, stops) }), h('h2', { text: tr(one ? 'one' : 'sung') }), h('p', { text: '«' + pick(name) + '», ' + pick(place) }), h('p.dim', { text: tr('used', { n: used, c: chain }) })),
       h('div.pick', h('h3', { text: tr(second ? 'two2' : one ? 'two1' : 'choose') }), h('div.cards', offers.map((id, i) => h('button.card', { style: { '--i': i }, 'data-new': fresh(id) && tr('fresh'), onclick: () => this.on.take(id) }, this.pic(id), h('b', { text: card(id)[0] }), h('span', { text: card(id)[1] }))))));
   }
-  gala({ chain, far }) { this.open('win', h('div.banner', h('h2', { text: tr('gala') }), h('p', { text: tr('galaText') }), h('p.dim', { text: tr('record', { n: chain }) })), h('div.pick', h('button.big', { text: tr('more'), onclick: () => this.on.more() }), this.brag({ top: tr('gala'), label: tr('sungN'), big: far }))); }
+  gala({ chain, far, heat }) { this.open('win', h('div.banner', h('h2', { text: tr('gala') }), h('p', { text: tr('galaText') }), h('p.dim', { text: tr('record', { n: chain }) }), heat && h('div.news', h('b', { text: tr('opened', { n: heat + 1 }) }), h('span', { text: tr('heat' + heat) }))), h('div.pick', h('button.big', { text: tr('more'), onclick: () => this.on.more() }), this.brag({ top: tr('gala'), label: tr('sungN'), big: far }))); }
   lose({ left, name, far, top, prize }) { this.open('lose', h('div.panel', h('h2', { text: tr('lost') }), h('p', { text: tr('almost', { n: left }) }), h('p', { text: tr('far', { n: far }) }), h('p.dim', { text: tr('top', { n: top }) }), this.prize(prize), h('button.big', { text: tr('again'), onclick: () => this.on.restart() }), this.links('album', 'day'), far > 1 && this.brag({ top: '«' + pick(name) + '»', label: tr('sungN'), big: far }))); }
   day({ score, top, streak, name, place }) { this.open('lose', h('div.panel', h('h2', { text: tr('daily') }), h('p', { text: '«' + pick(name) + '», ' + pick(place) }), h('p', { text: tr('lamps') }), h('b.score', { text: score }), h('p', { text: tr('top', { n: top }) + '. ' + tr('streak', { n: streak }) }), h('p.dim', { text: tr('tomorrow') }), this.brag({ top: tr('daily') + ': «' + pick(name) + '»', label: tr('lamps'), big: score }, 'button.big'), this.links('home', 'album'))); }
   pause(set, lang) {

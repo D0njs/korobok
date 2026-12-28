@@ -9,7 +9,21 @@ const quill = (g, C, x, y, r, R, a0, a1, n) => { for (let i = 0; i < n; i++) { c
 // Чешуя рядами.
 const scales = (g, C, x0, y0, x1, y1, s) => { for (let j = 0, y = y0; y < y1; y += s * 0.86, j++) for (let x = x0 - (j & 1) * s / 2; x < x1; x += s) { ink(g, `M${x} ${y}q${s / 2} ${s * 0.95} ${s} 0`, C[3], 1.5, 0.6); ink(g, `M${x + 0.8} ${y - 1}q${s / 2 - 0.8} ${s * 0.86} ${s - 1.6} 0`, '#fffbe0', 0.7, 0.6); } };
 
+// Восьмигранный золотой фонарик со звездой: его видно издалека.
+const GOLD = ['#ffffff', '#fffbd0', '#ffe04a', '#f0a208', '#7a4300'];
 export const PAPER = { ...FIRST,
+  gold: {
+    draw(g) {
+      for (const x of [62, 100, 138]) { ink(g, `M${x} 150V166`, GOLD[4], 2.2); sheet(g, `M${x - 6} 164H${x + 6}L${x + 9} 192Q${x} 196 ${x - 9} 192Z`, CORAL, [x, 176, 12, 18], null, { edge: 4, rim: 1.1 }); }
+      sheet(g, 'M66 26H134L176 62V116L134 152H66L24 116V62Z', GOLD, [100, 90, 82, 68], () => {
+        for (const d of ['M66 26V152', 'M134 26V152', 'M24 62H176', 'M24 116H176']) rod(g, d, GOLD, 0.9);
+        const star = (r, q) => 'M' + Array.from({ length: 10 }, (_, i) => `${100 + Math.sin(i * TAU / 10) * (i % 2 ? q : r)} ${90 - Math.cos(i * TAU / 10) * (i % 2 ? q : r)}`).join('L') + 'Z';
+        dab(g, star(40, 18), CORAL[3]); dab(g, star(33, 14), '#fff6c0'); ink(g, star(40, 18), GOLD[4], 1.6); spot(g, 84, 40, 34, 8, '#ffffff', 0.85, -0.1);
+        for (const [x, y] of [[45, 89], [155, 89], [100, 44], [100, 136]]) blossom(g, x, y, 11, CORAL, 0.8);
+      }, { edge: 20, rim: 2.2 });
+      for (const d of ['M60 26L70 12H130L140 26Z', 'M62 152H138L130 162H70Z']) { dab(g, d, CORAL[3]); ink(g, d, CORAL[4], 1.6); } ink(g, 'M100 12C92 12 92 2 100 2C108 2 108 12 100 12', '#ffd45e', 2.4);
+    },
+  },
   // Ёжик несёт яблоко на иголках.
   hedgehog: {
     draw(g, v) {
