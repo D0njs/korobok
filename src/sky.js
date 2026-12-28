@@ -3,19 +3,20 @@ import { W, BEASTS, flock, place, gone, drifts } from './beasts.js';
 
 export { W };
 const FUSE = .07, FLARE = 38, DT = 1 / 60, TAU = Math.PI * 2;
-// Всё, что решает трудность: calm и refill это скорость неба и прилёт новых, пока горит цепь; gift это цепь за одну спичку.
-export const RULES = { calm: .4, refill: .03, gift: 15, full: 9, puffs: 3 };
+// Всё, что решает трудность: calm и refill это скорость неба и прилёт новых, пока горит цепь; gift это цепь за одну спичку, back за один порыв.
+export const RULES = { calm: .4, refill: .03, gift: 15, full: 9, puffs: 3, back: 8 };
 export class Sky {
   // notes: ноты песни, bpm: темп, herd: стайки по местам, box: спички в коробке.
   constructor({ notes, bpm, herd, box, H = 520, seed = 1, mods = {}, gift = RULES.gift }) {
     Object.assign(this, { notes, H, box, gift, seed: seed >>> 0 || 1, mods, t: 0, id: 0, n: 0, due: 0, left: 0, e8: 30 / bpm });
-    Object.assign(this, { chain: 0, best: 0, total: 0, thrown: 0, puffs: RULES.puffs + (mods.puffs || 0), phase: 'play', lamps: [], lit: [], fires: [], flights: [], ev: [] });
+    Object.assign(this, { chain: 0, best: 0, total: 0, thrown: 0, puffs: 0, phase: 'play', lamps: [], lit: [], fires: [], flights: [], ev: [] });
     // На коротком экране небо меньше, и фонариков в нём меньше, иначе там было бы легче.
     let spare = Math.round(herd.filter(k => k === 'lamp').length * Math.max(0, 1 - H / 560)); herd = herd.filter(k => k !== 'lamp' || spare-- <= 0);
-    this.slots = herd.map((kind, i) => ({ kind, wait: i * .12, g: null }));
+    this.puffs = this.wind; this.slots = herd.map((kind, i) => ({ kind, wait: i * .12, g: null }));
   }
   rnd() { let a = this.seed = this.seed + 0x6D2B79F5 | 0; a = Math.imul(a ^ a >>> 15, a | 1); a ^= a + Math.imul(a ^ a >>> 7, a | 61); return ((a ^ a >>> 14) >>> 0) / 4294967296; }
   emit(type, data) { this.ev.push({ type, at: this.t, ...data }); }
+  get wind() { return RULES.puffs + (this.mods.puffs || 0); }
   clone() { const { notes, ...rest } = this, c = Object.assign(Object.create(Sky.prototype), structuredClone(rest)); c.notes = notes; return c; }
 
   // Бросок спички в точку неба.
@@ -23,7 +24,7 @@ export class Sky {
     if (this.phase !== 'play' || this.box < 1) return false;
     x = Math.max(8, Math.min(W - 8, x)); y = Math.max(8, Math.min(this.H, y));
     const x0 = W / 2, y0 = this.H + 130, dur = .24 + Math.hypot(x - x0, y - y0) / 1500;
-    this.box--; this.thrown++; this.puffs = RULES.puffs + (this.mods.puffs || 0);
+    this.box--; this.thrown++; this.puffs = this.wind;
     this.flights.push({ x0, y0, x1: x, y1: y, t0: this.t, dur });
     this.emit('throw', { x, y, dur });
     return true;
@@ -125,6 +126,7 @@ export class Sky {
     this.emit('pop', { at, o, note: fill ? this.notes[(this.n || 1) - 1] : note, n: fill ? -1 : this.n, chain: this.chain, fill });
     this.burst(o, b);
     if (this.phase === 'play' && (o.kind === 'gold' || this.chain % this.gift === 0 && this.box < RULES.full)) { this.box++; this.emit('gift', { x: o.x, y: o.y }); }
+    if (this.chain % RULES.back === 0 && this.puffs < this.wind) this.puffs++;   // длинная цепь возвращает ветер
     if (fill) return;
     this.n++; this.sub = 0; const step = Math.min(1, note.d); this.left = note.d - step; this.due = at + step * this.e8;
     if (this.n === this.notes.length) { this.phase = 'won'; this.emit('won', { box: this.box, thrown: this.thrown }); }

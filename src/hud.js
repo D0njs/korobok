@@ -27,7 +27,7 @@ export class Hud {
   join(k) { const e = $('join'); e.textContent = tr('band' + k); e.style.setProperty('--y', 158 + (k >> 1) * 17 + 'px'); e.className = ''; void e.offsetWidth; e.className = 'show'; }
   hint(key) { if (this.key === key) return; this.key = key; this.tip.className = key || ''; this.tip.replaceChildren(...(key ? [h('i'), h('span', { text: tr(key) })] : [])); }
   float(text, x, y) { const e = h('b.float', { text, style: { left: x + 'px', top: y + 'px' } }); this.top.append(e); setTimeout(() => e.remove(), 1300); }
-  puffs(n) { if (n === this.pn) return; this.pn = n; $('puffs').replaceChildren(...Array.from({ length: n }, () => h('i'))); }
+  puffs(n) { if (n === this.pn) return; const more = n > this.pn; this.pn = n; $('puffs').replaceChildren(...Array.from({ length: n }, (_, k) => h(more && k === n - 1 ? 'i.new' : 'i'))); }
   close() { this.screen.className = ''; this.screen.replaceChildren(); this.top.classList.remove('back'); }
   open(cls, ...kids) { this.screen.className = 'open ' + cls; this.screen.replaceChildren(...kids.filter(Boolean)); this.top.classList.toggle('back', cls !== 'title'); }
 
