@@ -10,7 +10,7 @@ const grid = (nx, ny) => { const m = []; for (let j = 0; j < ny; j++) for (let i
 const tail = () => { const m = []; for (let j = 0; j < S.TAIL; j++) m.push(j, -1, j, 1); const e = S.TAIL - 1; m.push(e, 1, 100, -1, 100, -1, 101, -1, 100, 1, 101, 1); return m; };
 const MODE = { fish: 1, whale: 1, crane: 2, bee: 2, jelly: 3, dragonHead: 0, dragonTail: 1 };
 const PACE = { fish: 9, whale: 2, crane: 6, bee: 26, jelly: 3 };
-export const SIZE = { lamp: 25, gold: 32, fish: 25, crane: 32, rabbit: 25, jelly: 27, star: 25, hedgehog: 24, bee: 13, cat: 29, doll: 29, whale: 56, dragonHead: 27, dragonBody: 19, dragonTail: 22 };
+export const SIZE = { lamp: 25, tall: 25, gold: 32, fish: 25, crane: 32, rabbit: 25, jelly: 27, star: 25, hedgehog: 24, bee: 13, cat: 29, doll: 29, whale: 56, dragonHead: 27, dragonBody: 19, dragonTail: 22 };
 
 export class Stage {
   constructor(canvas, title) {
@@ -96,7 +96,7 @@ export class Stage {
   }
   // Облик зверя: клетка атласа, цвета салюта, строка контура.
   look(o) {
-    const name = o.kind === 'dragon' ? o.i === 0 ? 'dragonHead' : o.i === o.g.n - 1 ? 'dragonTail' : 'dragonBody' : o.kind, v = o.v % 4, c = this.cells[name] || this.cells.lamp, col = c.colors[v];
+    const name = o.kind === 'dragon' ? o.i === 0 ? 'dragonHead' : o.i === o.g.n - 1 ? 'dragonTail' : 'dragonBody' : o.kind === 'lamp' && o.id % 3 === 0 ? 'tall' : o.kind, v = o.v % 4, c = this.cells[name] || this.cells.lamp, col = c.colors[v];
     return { name, cell: c.at + v, a: col[0], b: col[1], flip: o.g.dir < 0 && BEASTS[o.kind].way !== 'float' && BEASTS[o.kind].way !== 'string' ? -1 : 1, row: this.rows[name] ?? -1 };
   }
   salute() {

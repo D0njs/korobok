@@ -1,5 +1,5 @@
 // Бумажные звери, вторая стайка: ёжик, пчела, кот, матрёшка, кит и дракон. Приёмы те же, что в paper.js.
-import { PAPER as FIRST, TAU, CORAL, AMBER, ROSE, MINT, ink, dab, spot, sheet, rod, fan, flame, ribbon, limb, brush, line, blossom, eye } from './paper.js';
+import { PAPER as FIRST, TAU, CORAL, AMBER, ROSE, MINT, ink, dab, spot, sheet, rod, fan, flame, ribbon, limb, brush, line, blossom, eye, tassel } from './paper.js';
 
 const LIME = ['#fffff0', '#eaffa8', '#a2e24c', '#3f9f2c', '#144a12'], VIOLET = ['#fffaf4', '#f0dcff', '#b48cff', '#6a3fd8', '#2c1468'], SKY = ['#fbfff4', '#ccf6ff', '#5cc4ff', '#1f6fdc', '#0c2a68'], CREAM = ['#ffffff', '#fff6dc', '#ffdca6', '#f0a050', '#7a3206'];
 const round = (x, y, rx, ry = rx) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`;
@@ -22,6 +22,21 @@ export const PAPER = { ...FIRST,
         for (const [x, y] of [[45, 89], [155, 89], [100, 44], [100, 136]]) blossom(g, x, y, 11, CORAL, 0.8);
       }, { edge: 20, rim: 2.2 });
       for (const d of ['M60 26L70 12H130L140 26Z', 'M62 152H138L130 162H70Z']) { dab(g, d, CORAL[3]); ink(g, d, CORAL[4], 1.6); } ink(g, 'M100 12C92 12 92 2 100 2C108 2 108 12 100 12', '#ffd45e', 2.4);
+    },
+  },
+  // Высокий фонарик: луна над волнами. Летает и горит как круглый.
+  tall: {
+    draw(g, v) {
+      const C = [SKY, AMBER, VIOLET, LIME][v];
+      tassel(g, 100, 158, 38, C);
+      sheet(g, 'M68 28H132C150 38 158 60 158 90C158 120 150 140 132 150H68C50 140 42 120 42 90C42 60 50 38 68 28Z', C, [100, 100, 62, 74], () => {
+        dab(g, round(122, 66, 17), '#fffdf0', 0.95); ink(g, round(122, 66, 17), C[3], 1.4, 0.7);
+        for (let j = 0; j < 4; j++) for (let x = 30 + (j & 1) * 15; x < 176; x += 30) for (const [r, c, a] of [[16, C[3], 0.8], [13.4, C[1], 0.9], [9.4, C[2], 0.95], [5.4, C[1], 0.9]]) dab(g, `M${x - r} ${118 + j * 11}a${r} ${r} 0 0 1 ${2 * r} 0Z`, c, a);
+        for (let y = 43; y < 150; y += 15) rod(g, `M34 ${y}Q100 ${y + 8} 166 ${y}`, C, 0.75);
+        spot(g, 76, 48, 26, 9, '#fffdf4', 0.85, -0.2); flame(g, 96, 112, 9);
+      }, { edge: 24 });
+      for (const d of ['M66 30L72 16H128L134 30Q100 36 66 30Z', 'M66 148Q100 155 134 148L128 162H72Z']) { dab(g, d, C[3]); ink(g, d, C[4], 1.6); }
+      for (const d of ['M67 27Q100 33 133 27', 'M67 151Q100 158 133 151']) ink(g, d, '#ffd45e', 1.8, 0.95); ink(g, 'M100 16C92 16 92 5 100 5C108 5 108 16 100 16', '#ffd45e', 2.2);
     },
   },
   // Ёжик несёт яблоко на иголках.
