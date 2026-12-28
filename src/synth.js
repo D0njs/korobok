@@ -68,6 +68,8 @@ export const NOISES = {
   timp: sr => mix(ring(buf(sr, 1.2), sr, 78, [[1, .9, 4], [1.5, .4, 6], [1.99, .3, 8]]), pass(hiss(sr, .1, t => Math.exp(-t * 60)), sr, 700), .8),
   tap: sr => ring(buf(sr, .12), sr, 900, [[1, .5, 60], [2.7, .25, 90]]),
   fuse: sr => pass(hiss(sr, .35, t => Math.exp(-t * 9) * .3), sr, 5200, true),
+  // Тихие волны: восемь секунд по кругу, конец плавно переходит в начало.
+  waves: sr => { const n = 8 * sr, o = pass(pass(hiss(sr, 9, () => 1), sr, 260, true), sr, 900); for (let i = 0; i < sr; i++) { const k = i / sr; o[i] = o[i] * Math.sqrt(k) + o[i + n] * Math.sqrt(1 - k); } for (let i = 0; i < n; i++) { const t = i / n * TAU; o[i] *= (.55 + .45 * Math.sin(2 * t)) * (.7 + .3 * Math.sin(3 * t + 1)); } return o.slice(0, n); },
   // Хлопки толпы на том берегу
   cheer: sr => { const o = buf(sr, 3.4); for (let k = 0; k < 520; k++) { const u = Math.abs(noise()), at = u * 3.1 * sr | 0, g = 1.1 * Math.min(1, u * 5) * (1 - u) ** .7 * (.4 + Math.abs(noise())); for (let i = 0; i < 420 && at + i < o.length; i++) o[at + i] += noise() * g * Math.exp(-i / 70); } return pass(pass(o, sr, 700, true), sr, 3400); },
 };

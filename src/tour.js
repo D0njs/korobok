@@ -41,4 +41,5 @@ export function take(run, id) {
   else run.herd.push(...Array(id === 'lamp' ? 5 : 1).fill(id));
 }
 // last: чем кончилась песня. Пока он есть, игрок ещё не выбрал карточку.
-export function next(run, left, last) { run.stop++; run.last = last; run.box = Math.max(left, Math.min(BOX.full, left + BOX.plus)); }
+// На бис спичек дарят всё меньше: дальше кормят только длинные цепи.
+export function next(run, left, last) { run.stop++; run.last = last; const plus = run.stop < STOPS ? BOX.plus : run.stop < STOPS + 3 ? 1 : 0; run.box = Math.max(left, Math.min(BOX.full, left + plus)); }

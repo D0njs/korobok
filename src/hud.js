@@ -23,6 +23,8 @@ export class Hud {
   }
   // n: длина цепи, k: сколько пройдено до спички в подарок.
   chain(n, k = 0) { const e = this.num; e.style.setProperty('--k', k); if (!n) { e.classList.add('gone'); return; } e.textContent = n; e.className = n >= 40 ? 'c4' : n >= 25 ? 'c3' : n >= 12 ? 'c2' : 'c1'; e.classList.remove('beat'); void e.offsetWidth; e.classList.add('beat'); }
+  // В оркестр вступил новый музыкант.
+  join(k) { const e = $('join'); e.textContent = tr('band' + k); e.style.setProperty('--y', 158 + (k >> 1) * 17 + 'px'); e.className = ''; void e.offsetWidth; e.className = 'show'; }
   hint(key) { if (this.key === key) return; this.key = key; this.tip.className = key || ''; this.tip.replaceChildren(...(key ? [h('i'), h('span', { text: tr(key) })] : [])); }
   float(text, x, y) { const e = h('b.float', { text, style: { left: x + 'px', top: y + 'px' } }); this.top.append(e); setTimeout(() => e.remove(), 1300); }
   puffs(n) { if (n === this.pn) return; this.pn = n; $('puffs').replaceChildren(...Array.from({ length: n }, () => h('i'))); }

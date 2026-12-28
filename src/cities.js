@@ -28,7 +28,7 @@ const make = (w, h) => { const c = document.createElement('canvas'); c.width = w
 
 // Кисти одного города. Поле 780×320, берег внизу; телефон видит середину, x от 195 до 585.
 function kit(top, c, all) {
-  let g = top, seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  let g = top, off = 0, seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const t = {
     rnd, tone: k => blend(blend(c.c2, c.c1, k), c.ink, k), mix: (col, k) => blend(col, c.ink, k),
     rect(x, y, w, h, col) { g.fillStyle = col; g.fillRect(x, y, w, h); },
@@ -40,7 +40,7 @@ function kit(top, c, all) {
     onion(x, y, w, h, col) { g.fillStyle = col; g.beginPath(); g.moveTo(x - w * .32, y); g.bezierCurveTo(x - w * .72, y - h * .3, x - w * .5, y - h * .62, x, y - h); g.bezierCurveTo(x + w * .5, y - h * .62, x + w * .72, y - h * .3, x + w * .32, y); g.fill(); },
     spire(x, y, w, h, col) { t.poly(col, x - w / 2, y, x, y - h, x + w / 2, y); },
     // Окно: тёмное, пока песня до него не дошла. round: круглое.
-    win(x, y, w = 4, h = 6, round = false) { all.push([x, y, w, h, round]); g.fillStyle = blend(c.ink, '#000000', .25); if (round) { g.beginPath(); g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, 7); g.fill(); } else g.fillRect(x, y, w, h); },
+    win(x, y, w = 4, h = 6, round = false) { all.push([x + off, y, w, h, round]); g.fillStyle = blend(c.ink, '#000000', .25); if (round) { g.beginPath(); g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, 7); g.fill(); } else g.fillRect(x, y, w, h); },
     // Ряды окон внутри прямоугольника.
     wins(x, y, w, h, nx, ny, ww = 3.4, wh = 5) { for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) t.win(x + (i + .5) * w / nx - ww / 2, y + (j + .5) * h / ny - wh / 2, ww, wh); },
     hill(y, a, col, s = 0) { g.fillStyle = col; g.beginPath(); g.moveTo(0, 320); for (let x = 0; x <= 780; x += 6) g.lineTo(x, y - a * (Math.sin(x / 97 + y + s) + .6 * Math.sin(x / 41 + y * 2 + s) + .25 * Math.sin(x / 17))); g.lineTo(780, 320); g.fill(); },
@@ -51,6 +51,7 @@ function kit(top, c, all) {
     street(x, x1, col, { lo = 18, hi = 34, w = 22, ...o } = {}) { while (x < x1) { const ww = w * (.75 + rnd() * .5); t.house(x, ww, lo + rnd() * (hi - lo), Array.isArray(col) ? col[rnd() * col.length | 0] : col, o); x += ww + 1 + rnd() * 5; } },
     fir(x, h, col, snow) { for (let i = 0; i < 3; i++) { const y = 320 - h * i * .27, w = h * (.36 - i * .08); t.poly(col, x - w, y, x, y - h * .46, x + w, y); if (snow) t.poly(snow, x - w * .5, y - h * .23, x, y - h * .46, x + w * .5, y - h * .23, x + w * .12, y - h * .27, x - w * .1, y - h * .2); } },
     bush(x, r, col, n = 6) { for (let i = 0; i < n; i++) t.dot(x + (i / (n - 1) - .5) * r * 1.7, 320 - r * (.45 + .55 * rnd()), r * (.42 + .3 * rnd()), col); },
+    shift(dx, draw) { g.save(); g.translate(off = dx, 0); draw(); off = 0; g.restore(); },
     // Рисунок на отдельном листе, чтобы вырезать в нём арки: cut стирает.
     layer(draw) { const [pic, own] = make(1560, 640), was = g; g = own; draw(d => { own.globalCompositeOperation = 'destination-out'; own.fill(new Path2D(d)); own.globalCompositeOperation = 'source-over'; }, (d, w) => { own.globalCompositeOperation = 'destination-out'; own.lineWidth = w; own.stroke(new Path2D(d)); own.globalCompositeOperation = 'source-over'; }); g = was; g.drawImage(pic, 0, 0, 780, 320); },
   };

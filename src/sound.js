@@ -5,6 +5,9 @@ const HIGH = { lamp: 0, fish: 0, crane: 0, rabbit: 0, jelly: 0, star: 0, hedgeho
 // Выровнено по слуху: tests/sound.mjs voices.
 const LOUD = { lamp: .58, fish: .58, crane: .55, rabbit: .8, jelly: .56, star: .72, hedgehog: 1, bee: .5, cat: .46, doll: .66, whale: .46, dragon: .32 };
 
+// На этих взрывах цепи вступают: контрабас, гитара, барабаны, скрипки, трубы, весь оркестр.
+export const BAND = [3, 7, 12, 18, 25, 35];
+
 export class Sound {
   constructor() { this.bufs = {}; this.off = null; this.music = 1; this.sfx = 1; this.level = 0; this.live = null; }
   // Звук на телефоне можно включить только из касания.
@@ -27,7 +30,7 @@ export class Sound {
 
   // Готовый звук. Если помощник ещё не успел, считаем сами.
   buffer(key) { return this.bufs[key] || this.keep(key, synth(key, this.ctx.sampleRate)); }
-  keep(key, d) { const b = this.ctx.createBuffer(1, d.length, this.ctx.sampleRate); b.copyToChannel(d, 0); return this.bufs[key] = b; }
+  keep(key, d) { const b = this.ctx.createBuffer(1, d.length, this.ctx.sampleRate); b.copyToChannel(d, 0); if (key === 'waves') this.play(b, this.now, { gain: .05, bus: 'sfx' }).loop = true; return this.bufs[key] = b; }
   play(b, when, { rate = 1, gain = 1, pan = 0, bus = 'music', stop } = {}) {
     if (!this.ctx) return; const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g);
     if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.dry[bus]); } else g.connect(this.dry[bus]);
@@ -62,7 +65,7 @@ export class Sound {
     this.fx(k === 'whale' ? 'boom2' : 'boom' + (e.o.id % 2), { when, gain: (k === 'whale' ? .8 : .3) * (e.fill ? .7 : 1), rate: .85 + (e.o.id * 7 % 10) / 28, pan });
     if (e.fill) { const t = n.ch.tones; this.voice(k, 72 + t[e.o.id % t.length] % 12 + (e.o.id % 3 === 0 ? 12 : 0) + (HIGH[k] || 0), when, LOUD[k] * .42, pan); return; }
     this.voice(k, n.m + (HIGH[k] || 0), when, LOUD[k], pan * .6);
-    this.level = c > 34 ? 6 : c > 24 ? 5 : c > 17 ? 4 : c > 11 ? 3 : c > 6 ? 2 : c > 2 ? 1 : 0; this.band(n, when, e8, this.level, sky.bar || 8, .72);
+    this.level = BAND.filter(k => c >= k).length; this.band(n, when, e8, this.level, sky.bar || 8, .72);
   }
   // Сопровождение внутри одной ноты. Оборвалась цепь: оркестр замолкает сам.
   band(n, when, e8, lv, bar, vol = 1) {

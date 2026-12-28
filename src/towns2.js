@@ -104,9 +104,11 @@ export const TOWNS2 = {
     const gal = (x, w2, col) => { const c = t.mix(col, .44); rect(x, 268, w2, 52, c); poly(near, x - 3, 269, x + 5, 257, x + w2 - 5, 257, x + w2 + 3, 269); wins(x + 2, 271, w2 - 4, 18, w2 / 13 | 0, 1, 5.500, 11); wins(x + 2, 296, w2 - 4, 20, w2 / 13 | 0, 1, 5.500, 13); for (const y of [284, 312]) { rect(x - 3, y, w2 + 6, 1.800, near); rect(x - 3, y - 7, w2 + 6, 1.200, near); for (let q = x - 2; q < x + w2 + 3; q += 3.200) line(`M${q} ${y}v-7`, near, .7); } for (const q of [x - 2, x + w2 / 2, x + w2 + 2]) line(`M${q} 269V320`, near, 1.500); };
     gal(214, 58, '#e8a060'); gal(374, 64, '#e0707a'); gal(144, 58, '#7ab0a0'); gal(70, 60, '#e0c070'); gal(600, 66, '#7a9ad0'); gal(684, 70, '#e8a060');
     // Колёсный пароход
+    t.shift(-26, () => {
     path('M440 308H580L572 321H452Z', near); rect(452, 294, 118, 15, t.mix('#fff2e4', .3)); rect(458, 279, 104, 15, t.mix('#fff2e4', .36)); rect(468, 266, 84, 13, t.mix('#fff2e4', .42)); rect(490, 254, 18, 13, t.mix('#fff2e4', .36)); poly(near, 487, 255, 499, 247, 511, 255); for (const y of [293, 278, 265]) rect(448 + (293 - y) * .35, y, 126 - (293 - y) * .7, 2, near); times(11, i => win(456 + i * 10.300, 297, 5, 8)); times(9, i => win(463 + i * 11, 282, 5, 8)); times(7, i => win(473 + i * 11, 268.500, 5, 7)); win(494, 257, 10, 7);
     for (const x of [474, 484]) { rect(x - 2.500, 214, 5, 54, near); path(`M${x - 5} 214l2 -7l2 4l1 -5l1 5l2 -4l2 7Z`, near); } const r = t.mix('#e8382e', .16); line('M562 306a19 19 0 1 0 38 0a19 19 0 1 0 -38 0', r, 4); times(8, i => { const a = i / 8 * 6.283; line(`M581 306L${581 + Math.cos(a) * 19} ${306 + Math.sin(a) * 19}`, r, 2.200); });
+    });
     // Дубы, с которых свисает мох
-    for (const [x, s] of [[200, .8], [366, .6], [446, .5], [30, 1], [670, .8]]) { line(`M${x} 321V${300 - 8 * s}`, near, 5 * s); times(9, i => dot(x + (i - 4) * 7 * s, 294 - 10 * s - (4 - Math.abs(i - 4)) * 4 * s, 10 * s, near)); times(12, i => line(`M${x + (i - 5.500) * 6 * s} ${292 - 6 * s}v${(8 + t.rnd() * 14) * s}`, near, 1.200)); }
+    for (const [x, s] of [[200, .8], [366, .6], [424, .5], [30, 1], [670, .8]]) { line(`M${x} 321V${300 - 8 * s}`, near, 5 * s); times(9, i => dot(x + (i - 4) * 7 * s, 294 - 10 * s - (4 - Math.abs(i - 4)) * 4 * s, 10 * s, near)); times(12, i => line(`M${x + (i - 5.500) * 6 * s} ${292 - 6 * s}v${(8 + t.rnd() * 14) * s}`, near, 1.200)); }
   },
 };

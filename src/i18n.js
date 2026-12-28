@@ -16,6 +16,7 @@ const S = {
   far: ['Спето песен: {n}', 'Songs played: {n}', 'Gespielte Lieder: {n}', 'Canciones tocadas: {n}'],
   top: ['Рекорд: {n}', 'Best: {n}', 'Rekord: {n}', 'Récord: {n}'],
   encoreN: ['Песня {n}, на бис', 'Song {n}, encore', 'Lied {n}, Zugabe', 'Canción {n}, bis'], more: ['На бис!', 'Encore!', 'Zugabe!', '¡Otra!'],
+  band0: ['+ контрабас', '+ double bass', '+ Kontrabass', '+ contrabajo'], band1: ['+ гитара', '+ guitar', '+ Gitarre', '+ guitarra'], band2: ['+ барабаны', '+ drums', '+ Schlagzeug', '+ batería'], band3: ['+ скрипки', '+ strings', '+ Geigen', '+ violines'], band4: ['+ трубы', '+ brass', '+ Trompeten', '+ trompetas'], band5: ['Весь оркестр!', 'Full orchestra!', 'Ganzes Orchester!', '¡Toda la orquesta!'],
   songN: ['Песня {n} из {m}', 'Song {n} of {m}', 'Lied {n} von {m}', 'Canción {n} de {m}'],
   again: ['Ещё раз', 'Again', 'Nochmal', 'Otra vez'], home: ['На гастроли', 'On tour', 'Auf Tournee', 'De gira'], share: ['Поделиться', 'Share', 'Teilen', 'Compartir'], copied: ['Ссылка скопирована', 'Link copied', 'Link kopiert', 'Enlace copiado'], close: ['Закрыть', 'Close', 'Schließen', 'Cerrar'],
   two1: ['Одна спичка, два подарка!', 'One match, two gifts!', 'Ein Holz, zwei Geschenke!', '¡Una cerilla, dos regalos!'], two2: ['И второй подарок!', 'And the second gift!', 'Und das zweite Geschenk!', '¡Y el segundo regalo!'], fresh: ['Новинка!', 'New!', 'Neu!', '¡Nuevo!'],
